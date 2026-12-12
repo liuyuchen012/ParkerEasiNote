@@ -78,6 +78,11 @@ def _write(status_dir: str, name: str, value: Any) -> None:
         handle.write(text)
 
 
+def _remind_body(users, message: str) -> str:
+    """拍一拍通知正文：用 "at user" 纯文本，避免 @ 触发成员通知。"""
+    return " ".join("at " + str(user) for user in users) + "\n\n" + message
+
+
 def _gh(args):
     proc = subprocess.run(["gh"] + args, capture_output=True, text=True, check=False)
     return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
@@ -297,7 +302,7 @@ def apply_op(
     if op == "remind":
         users = payload.get("users") or []
         message = str(payload.get("message") or "")
-        body = " ".join("@" + str(user) for user in users) + "\n\n" + message
+        body = _remind_body(users, message)
         rc, out, err = _gh(["issue", "create", "--title", "[pr-notify] 拍一拍", "--body", body,
                             "--label", "pr-notify"])
         if rc != 0:

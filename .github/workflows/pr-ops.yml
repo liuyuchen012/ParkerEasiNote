@@ -49,7 +49,7 @@ jobs:
       - name: 校验 op
         run: |
           case "$OP" in
-            create|open|commit|close|pr|remove|restore|reset|rebase|move|transfer|delete|switch|config|merge|release|init|sync|scan|twice-check|verify-twice-check) ;;
+            create|open|commit|close|pr|remove|restore|reset|rebase|move|transfer|delete|switch|config|merge|release|init|sync|scan|twice-check|verify-twice-check|remind) ;;
             *) echo "未知 op: $OP"; exit 1 ;;
           esac
           if [ -z "$NONCE" ]; then echo "缺少 nonce"; exit 1; fi

@@ -247,3 +247,9 @@ def test_merge_sets_pushed_and_records_sha(tmp_path):
     assert active["a.js"]["status"] == "pushed"
     assert latest["files"]["a.js"]["last_commit"] == "merge123"
     assert "merge123" in latest["shas"]
+
+
+def test_remind_body_uses_plain_at_text():
+    body = server._remind_body(["alice", "bob"], "拍了拍")
+    assert body == "at alice at bob\n\n拍了拍"
+    assert "@" not in body
