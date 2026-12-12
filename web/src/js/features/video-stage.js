@@ -162,6 +162,21 @@
     EN10.toast('照片已插入新的一页，可以直接批注', 'fa-check');
   }
 
+  function useCamera(deviceId){
+    var S = EN10.S;
+    return navigator.mediaDevices.getUserMedia({ video:{ deviceId:{ exact:deviceId } }, audio:false })
+      .then(function(stream){
+        if(S.cameraStream) S.cameraStream.getTracks().forEach(function(t){ t.stop(); });
+        S.cameraStream = stream;
+        S.cameraDeviceId = deviceId;
+        S.cameraFrozen = false;
+        S.cameraFreezeSrc = '';
+        if(S.mode === 'camera'){ EN10.resetCamView(); EN10.updateBg(); }
+        EN10.toast('已切换摄像头', 'fa-camera-rotate');
+      });
+  }
+
+  /* 多摄像头先让用户选，不再“按一下就跳到下一个” */
   function switchCamera(){
     if(!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices){
       EN10.toast('当前环境不支持切换摄像头', 'fa-exclamation-triangle');
@@ -169,27 +184,28 @@
     }
     navigator.mediaDevices.enumerateDevices().then(function(list){
       var cams = list.filter(function(d){ return d.kind === 'videoinput'; });
-      if(cams.length < 2){
-        EN10.toast('只检测到一个摄像头', 'fa-camera');
-        return;
-      }
-      var S = EN10.S;
-      var cur = S.cameraDeviceId || '';
-      var idx = -1;
-      cams.forEach(function(d, i){ if(d.deviceId === cur) idx = i; });
-      var next = cams[(idx + 1) % cams.length];
-      return navigator.mediaDevices.getUserMedia({ video:{ deviceId:{ exact:next.deviceId } }, audio:false })
-        .then(function(stream){
-          if(S.cameraStream) S.cameraStream.getTracks().forEach(function(t){ t.stop(); });
-          S.cameraStream = stream;
-          S.cameraDeviceId = next.deviceId;
-          S.cameraFrozen = false;
-          S.cameraFreezeSrc = '';
-          if(S.mode === 'camera'){ EN10.resetCamView(); EN10.updateBg(); }
-          EN10.toast('已切换摄像头' + (next.label ? '：' + next.label : ''), 'fa-camera-rotate');
-        });
+      if(!cams.length){ EN10.toast('没有检测到摄像头', 'fa-video-slash'); return; }
+      if(cams.length === 1){ EN10.toast('只检测到一个摄像头', 'fa-camera'); return; }
+      var cur = EN10.S.cameraDeviceId || '';
+      var html = '<div class="cam-list">' + cams.map(function(d, i){
+        var on = d.deviceId === cur;
+        return '<button class="cam-item' + (on ? ' on' : '') + '" data-id="' + d.deviceId + '">' +
+          '<i class="fas fa-video"></i>' +
+          '<span class="cam-name">' + (d.label || ('摄像头 ' + (i + 1))) + '</span>' +
+          (on ? '<em>当前</em>' : '') + '</button>';
+      }).join('') + '</div>';
+      var ov = EN10.openModal({ title:'选择摄像头', content:html, actions:[{ id:'close', label:'取消', type:'cancel' }] });
+      ov.querySelectorAll('.cam-item').forEach(function(btn){
+        btn.onclick = function(){
+          var id = btn.getAttribute('data-id');
+          EN10.closeModal(ov);
+          useCamera(id).catch(function(err){
+            EN10.toast('切换失败：' + (err.message || err.name), 'fa-exclamation-triangle');
+          });
+        };
+      });
     }).catch(function(err){
-      EN10.toast('切换摄像头失败：' + (err.message || err.name), 'fa-exclamation-triangle');
+      EN10.toast('读取摄像头列表失败：' + (err.message || err.name), 'fa-exclamation-triangle');
     });
   }
 

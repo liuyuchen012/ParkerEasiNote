@@ -235,13 +235,20 @@
   };
 
   /* ===================== 3. 古诗词 ===================== */
-  /* 诗库放 data/poems.js（80 首），打开时懒加载，避免首屏变大 */
+  /* 诗库分两包：poems.js（小学初中 81 首）+ poems-hs.js（高中长篇 31 篇），
+     打开时懒加载，首屏不受影响 */
   var POEMS = [];
   function loadPoems(cb){
     if(window.EN10_POEMS && window.EN10_POEMS.length){ POEMS = window.EN10_POEMS; cb(); return; }
     var sc = document.createElement('script');
     sc.src = 'data/poems.js';
-    sc.onload = function(){ POEMS = window.EN10_POEMS || []; cb(); };
+    sc.onload = function(){
+      var sc2 = document.createElement('script');
+      sc2.src = 'data/poems-hs.js';
+      sc2.onload = function(){ POEMS = window.EN10_POEMS || []; cb(); };
+      sc2.onerror = function(){ POEMS = window.EN10_POEMS || []; cb(); };
+      document.head.appendChild(sc2);
+    };
     sc.onerror = function(){ EN10.toast('诗库加载失败：data/poems.js', 'fa-exclamation-triangle'); cb(); };
     document.head.appendChild(sc);
   }
@@ -257,16 +264,20 @@
       sub:'离线诗库 · 注释 · 朗读',
       icon:'poem',
       body:
-        '<div class="poem-wrap">' +
-          '<div class="poem-side">' +
-            '<input class="field sm" id="pm-search" placeholder="搜索题目 / 作者 / 诗句">' +
-            '<div class="chips" id="pm-dyn" style="margin:8px 0"></div>' +
-            '<div class="poem-list" id="pm-list"></div>' +
-            '<div class="pm-count" id="pm-count"></div>' +
-          '</div>' +
-          '<div class="poem-paper" id="pm-paper"><div class="pm-empty">选择左侧诗词查看</div></div>' +
+        '<div class="poem-wrap solo">' +
+          '<div class="poem-paper" id="pm-paper"><div class="pm-empty">从右侧「诗词库」里选一首</div></div>' +
         '</div>',
-      hint:'点诗句可单句朗读，点标题旁的喇叭可整首朗读；诗库离线内置，不联网也能用。',
+      /* 诗词库放右栏，和化学方程式共用一套结构：正文永远铺满，不跟列表抢宽度，
+         也不会在窄屏被压成一条横向滚动带 */
+      side:
+        '<div class="side-block">' +
+          '<div class="side-title">诗词库</div>' +
+          '<input class="field sm poem-search" id="pm-search" placeholder="搜索题目 / 作者 / 诗句">' +
+          '<div class="poem-dyn" id="pm-dyn"></div>' +
+          '<div class="poem-list" id="pm-list"></div>' +
+          '<div class="pm-count" id="pm-count"></div>' +
+        '</div>',
+      hint:'点诗句可单句朗读，点标题旁的喇叭可整首朗读；手机上诗词库收在右上「工具」里，选完自动让位给正文。',
       insert:{ label:'插入诗词', get:function(api){
         var p = POEMS[idx];
         if(!p){ EN10.toast('先选一首诗','fa-exclamation-triangle'); return false; }
@@ -285,11 +296,11 @@
         });
       }},
       onMount:function(api){
-        var list = api.pane.querySelector('#pm-list');
+        var list = api.side.querySelector('#pm-list');
         var paper = api.pane.querySelector('#pm-paper');
-        var search = api.pane.querySelector('#pm-search');
-        var dynBox = api.pane.querySelector('#pm-dyn');
-        var countEl = api.pane.querySelector('#pm-count');
+        var search = api.side.querySelector('#pm-search');
+        var dynBox = api.side.querySelector('#pm-dyn');
+        var countEl = api.side.querySelector('#pm-count');
 
         function dynasties(){
           var set = {};
@@ -317,6 +328,15 @@
           renderList();
           render();
         }
+        /* 手机竖屏：右栏 160px 会把正文挤到 200px，读诗太窄。
+           选完诗自动收起侧栏，正文占满；要看列表点右上「工具」。 */
+        var narrowSide = window.innerWidth < 560;
+        function collapseSide(){
+          if(!narrowSide) return;
+          api.root.classList.add('side-off');
+          var sb = api.root.querySelector('#sj-sidebtn');
+          if(sb) sb.classList.remove('on');
+        }
         function renderList(){
           if(!view.length){
             list.innerHTML = '<div class="pm-empty">没有匹配的诗词</div>';
@@ -329,7 +349,11 @@
               '<b>' + esc(p.t) + '</b><span>' + esc(p.d) + ' · ' + esc(p.a) + '</span></button>';
           }).join('');
           list.querySelectorAll('button').forEach(function(b){
-            b.onclick = function(){ idx = POEMS.indexOf(view[+b.dataset.i]); renderList(); render(); };
+            b.onclick = function(){
+              idx = POEMS.indexOf(view[+b.dataset.i]);
+              renderList(); render();
+              collapseSide();
+            };
           });
           countEl.textContent = '共 ' + view.length + ' 首 / 诗库 ' + POEMS.length + ' 首';
         }
@@ -529,45 +553,83 @@
   };
 
   /* ===================== 5. 音标 ===================== */
-  var IPA = [
-    { g:'元音 · 短元音', list:[['ɪ','sit'],['e','bed'],['æ','cat'],['ʌ','cup'],['ɒ','hot'],['ʊ','book'],['ə','about']] },
-    { g:'元音 · 长元音', list:[['iː','see'],['ɑː','car'],['ɔː','door'],['uː','food'],['ɜː','bird']] },
-    { g:'双元音', list:[['eɪ','day'],['aɪ','my'],['ɔɪ','boy'],['aʊ','now'],['əʊ','go'],['ɪə','here'],['eə','hair'],['ʊə','tour']] },
-    { g:'辅音 · 清辅音', list:[['p','pen'],['t','ten'],['k','key'],['f','five'],['θ','think'],['s','see'],['ʃ','she'],['tʃ','chair'],['tr','tree'],['ts','cats'],['h','hat']] },
-    { g:'辅音 · 浊辅音', list:[['b','bag'],['d','dog'],['g','go'],['v','very'],['ð','this'],['z','zoo'],['ʒ','measure'],['dʒ','job'],['dr','dream'],['dz','beds'],['r','red']] },
-    { g:'其他辅音', list:[['m','man'],['n','no'],['ŋ','sing'],['l','leg'],['w','we'],['j','yes']] }
+  /* 按国内教材的顺序排：单元音 → 双元音 → 辅音成对 → 其他辅音。
+     不再拆成六个小卡片，一屏就是一张“音标表”。 */
+  var IPA_VOWEL = [
+    ['iː','see'],['ɪ','sit'],['e','bed'],['æ','cat'],['ɑː','car'],['ʌ','cup'],
+    ['ɒ','hot'],['ɔː','door'],['ʊ','book'],['uː','food'],['ɜː','bird'],['ə','about']
   ];
+  var IPA_DIPH = [
+    ['eɪ','day'],['aɪ','my'],['ɔɪ','boy'],['əʊ','go'],['aʊ','now'],['ɪə','here'],['eə','hair'],['ʊə','tour']
+  ];
+  var IPA_PAIRS = [
+    [['p','pen'],['b','bag']], [['t','ten'],['d','dog']], [['k','key'],['g','go']],
+    [['f','five'],['v','very']], [['θ','think'],['ð','this']], [['s','see'],['z','zoo']],
+    [['ʃ','she'],['ʒ','measure']], [['tʃ','chair'],['dʒ','job']],
+    [['tr','tree'],['dr','dream']], [['ts','cats'],['dz','beds']]
+  ];
+  var IPA_OTHER = [['m','man'],['n','no'],['ŋ','sing'],['l','leg'],['r','red'],['w','we'],['j','yes'],['h','hat']];
+
+  function ipaCell(x){
+    return '<button class="ipa-cell" data-w="' + x[1] + '" data-p="' + x[0] + '">' +
+      '<b>' + x[0] + '</b><small>' + x[1] + '</small></button>';
+  }
 
   S.ipa = function(){
+    var body =
+      '<div class="ipa-toolbar">' +
+        '<span class="ipa-tb-label">字体</span>' +
+        '<div class="chips" id="ipa-fonts">' +
+          '<button class="chip on" data-f="ipa-sans">无衬线</button>' +
+          '<button class="chip" data-f="ipa-serif">衬线</button>' +
+          '<button class="chip" data-f="ipa-mono">等宽</button>' +
+        '</div>' +
+        '<span class="ipa-tb-tip">点格子朗读例词</span>' +
+      '</div>' +
+      '<div class="ipa-table ipa-sans" id="ipa-table">' +
+        '<div class="ipa-row-label">单元音（12）</div>' +
+        '<div class="ipa-row">' + IPA_VOWEL.map(ipaCell).join('') + '</div>' +
+        '<div class="ipa-row-label">双元音（8）</div>' +
+        '<div class="ipa-row">' + IPA_DIPH.map(ipaCell).join('') + '</div>' +
+        '<div class="ipa-row-label">辅音（28）<em>成对排列：左清右浊</em></div>' +
+        '<div class="ipa-pairs">' + IPA_PAIRS.map(function(pair){
+          return '<div class="ipa-pair">' + pair.map(ipaCell).join('') + '</div>';
+        }).join('') + '</div>' +
+        '<div class="ipa-row ipa-other">' + IPA_OTHER.map(ipaCell).join('') + '</div>' +
+      '</div>';
+
     S._open({
       title:'音标',
-      sub:'48 个国际音标 · 点击朗读例词',
+      sub:'48 个国际音标 · 点格子朗读 · 可切换字体',
       icon:'ipa',
-      body: IPA.map(function(g, gi){
-        return '<div class="ipa-group"><div class="side-title">' + g.g + '</div><div class="ipa-grid">' +
-          g.list.map(function(x){
-            return '<button class="ipa-cell" data-w="' + x[1] + '"><b>' + x[0] + '</b><small>' + x[1] + '</small></button>';
-          }).join('') + '</div></div>';
-      }).join(''),
-      hint:'朗读使用系统英语语音，点击格子会读例词；没有声音时请检查系统的语音包。',
+      body: body,
+      hint:'朗读用系统英语语音读例词（音标符号本身没有读音）；没声音时先在系统里装英文语音包。',
       insert:{ label:'插入音标表', get:function(api){
-        api.insertHtmlCard({
-          w: 980, h: 700, bg:'#fff', pad:40,
-          lines: [
-            { text:'国际音标（IPA）', size:28, weight:'800', color:'#16241D', line:52 }
-          ].concat(IPA.map(function(g){
-            return { text:g.g + '：' + g.list.map(function(x){ return x[0] + '(' + x[1] + ')'; }).join('  '), size:16, color:'#33413A', line:40, wrap:true };
-          }))
-        });
+        var lines = [{ text:'国际音标（IPA）', size:28, weight:'800', color:'#16241D', line:54 }];
+        lines.push({ text:'单元音：' + IPA_VOWEL.map(function(x){ return x[0] + '(' + x[1] + ')'; }).join('  '), size:17, color:'#33413A', line:40, wrap:true });
+        lines.push({ text:'双元音：' + IPA_DIPH.map(function(x){ return x[0] + '(' + x[1] + ')'; }).join('  '), size:17, color:'#33413A', line:40, wrap:true });
+        lines.push({ text:'辅音：' + IPA_PAIRS.map(function(p){ return p[0][0] + ' ' + p[1][0]; }).join('  ') +
+          '　' + IPA_OTHER.map(function(x){ return x[0]; }).join(' '), size:17, color:'#33413A', line:40, wrap:true });
+        api.insertHtmlCard({ w:1000, h:520, bg:'#fff', pad:40, lines:lines });
       }},
       onMount:function(api){
+        var table = api.pane.querySelector('#ipa-table');
+        var fs = api.pane.querySelector('#ipa-fonts');
+        fs.addEventListener('click', function(e){
+          var b = e.target.closest('button'); if(!b) return;
+          fs.querySelectorAll('.chip').forEach(function(x){ x.classList.remove('on'); });
+          b.classList.add('on');
+          table.className = 'ipa-table ' + b.getAttribute('data-f');
+        });
         api.pane.addEventListener('click', function(e){
           var b = e.target.closest('.ipa-cell');
           if(!b) return;
-          api.pane.querySelectorAll('.ipa-cell').forEach(function(x){ x.classList.remove('on'); });
-          b.style.background = '#EAFBF0';
-          setTimeout(function(){ b.style.background = ''; }, 320);
-          S._speak(b.dataset.w, 'en-US', .8);
+          b.classList.add('on');
+          setTimeout(function(){ b.classList.remove('on'); }, 340);
+          if(S._speak) S._speak(b.dataset.w, 'en-US', .82);
+          if(window.speechSynthesis && !speechSynthesis.getVoices().length){
+            EN10.toast('系统里没有英文语音包，可能不会出声', 'fa-volume-xmark');
+          }
         });
       }
     });

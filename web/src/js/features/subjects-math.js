@@ -37,6 +37,7 @@
           '<div class="kv" style="margin-top:6px"><span>当前缩放</span><b id="geo-zoom">100%</b></div></div>' +
         '<div class="side-block"><div class="side-title">显示</div>' +
           '<label class="toggle"><input type="checkbox" id="geo-measure" checked><span class="toggle-track"><span class="toggle-thumb"></span></span><span>显示度量</span></label></div>' +
+        '<div class="side-block"><div class="side-title">点（可改名 / 删除）</div><div id="geo-pts" class="geo-pts"></div></div>' +
         '<div class="side-block"><div class="side-title">度量结果</div><div id="geo-info" style="font-size:12px;color:#4A5560;line-height:1.9"></div></div>' +
         '<div class="side-block"><button class="s-btn" id="geo-clear" style="width:100%">清空画板</button></div>',
       hint:'滚轮缩放、空白处拖动画布；「点」落点，「线段」依次点两个点连线，拖动模式下按住点即可改变图形。',
@@ -82,6 +83,45 @@
           view.y = (cvs.h - (minY + maxY) * ns) / 2;
         }
         function snap(v){ return Math.round(v / 10) * 10; }
+
+        /* 删除点：连带删掉挂在它上面的线段/圆，并把后面的索引整体前移 */
+        function removePt(h){
+          if(h < 0 || h >= pts.length) return;
+          segs = segs.filter(function(sg){ return sg[0] !== h && sg[1] !== h; });
+          circles = circles.filter(function(ci){ return ci.a !== h && ci.b !== h; });
+          pts.splice(h, 1);
+          segs = segs.map(function(sg){ return [sg[0] > h ? sg[0] - 1 : sg[0], sg[1] > h ? sg[1] - 1 : sg[1]]; });
+          circles = circles.map(function(ci){ return { a: ci.a > h ? ci.a - 1 : ci.a, b: ci.b > h ? ci.b - 1 : ci.b }; });
+          if(pending === h) pending = null;
+          else if(pending != null && pending > h) pending--;
+          renderPts();
+          draw();
+        }
+        function renderPts(){
+          var box = api.side.querySelector('#geo-pts');
+          if(!box) return;
+          if(!pts.length){ box.innerHTML = '<div class="geo-empty">还没有点</div>'; return; }
+          box.innerHTML = pts.map(function(p, i){
+            return '<div class="geo-pt">' +
+              '<span class="gp-dot"></span>' +
+              '<input class="gp-name" data-i="' + i + '" value="' + esc(p.label) + '" maxlength="6" title="改名">' +
+              '<button class="gp-del" data-i="' + i + '" title="删除这个点"><i class="fas fa-trash"></i></button>' +
+            '</div>';
+          }).join('');
+          box.querySelectorAll('.gp-name').forEach(function(inp){
+            inp.onchange = function(){
+              var i = +inp.dataset.i;
+              var v = inp.value.trim();
+              if(!v){ inp.value = pts[i].label; return; }
+              pts[i].label = v.slice(0, 6);
+              inp.value = pts[i].label;
+              draw();
+            };
+          });
+          box.querySelectorAll('.gp-del').forEach(function(b){
+            b.onclick = function(ev){ ev.stopPropagation(); removePt(+b.dataset.i); };
+          });
+        }
         /* 屏幕坐标 → 画布逻辑坐标（含视图缩放） */
         function pos(e){
           var r = cv.getBoundingClientRect();
@@ -209,6 +249,7 @@
           draw();
         }
         resize();
+        renderPts();
         api.side.querySelector('#geo-zin').onclick = function(){ zoomAt(cvs.w / 2, cvs.h / 2, 1.25); };
         api.side.querySelector('#geo-zout').onclick = function(){ zoomAt(cvs.w / 2, cvs.h / 2, 1 / 1.25); };
         api.side.querySelector('#geo-fit').onclick = function(){ fitContent(); draw(); };
@@ -223,18 +264,12 @@
             return;
           }
           if(mode === 'erase'){
-            if(h >= 0){
-              segs = segs.filter(function(sg){ return sg[0] !== h && sg[1] !== h; });
-              circles = circles.filter(function(ci){ return ci.a !== h && ci.b !== h; });
-              pts.splice(h, 1);
-              segs = segs.map(function(sg){ return [sg[0] > h ? sg[0] - 1 : sg[0], sg[1] > h ? sg[1] - 1 : sg[1]]; });
-              circles = circles.map(function(ci){ return { a: ci.a > h ? ci.a - 1 : ci.a, b: ci.b > h ? ci.b - 1 : ci.b }; });
-              draw();
-            }
+            if(h >= 0) removePt(h);
             return;
           }
           if(mode === 'point'){
             pts.push({ x:snap(p.x), y:snap(p.y), label:nextLabel() });
+            renderPts();
             draw(); return;
           }
           if(mode === 'seg' || mode === 'circle'){
@@ -242,6 +277,7 @@
             if(idx < 0){
               pts.push({ x:snap(p.x), y:snap(p.y), label:nextLabel() });
               idx = pts.length - 1;
+              renderPts();
             }
             if(pending == null){ pending = idx; draw(); return; }
             if(pending !== idx){
@@ -313,7 +349,7 @@
           showMeasure = e.target.checked; draw();
         });
         api.side.querySelector('#geo-clear').onclick = function(){
-          pts = []; segs = []; circles = []; pending = null; draw();
+          pts = []; segs = []; circles = []; pending = null; renderPts(); draw();
         };
         S._observe(stage, resize);
         setTimeout(resize, 120);
@@ -480,7 +516,7 @@
           listEl.innerHTML = fns.map(function(fn, i){
             return '<div class="fx-item" data-i="' + i + '" style="display:flex;align-items:center;gap:7px;margin-bottom:7px">' +
               '<span style="width:10px;height:10px;border-radius:50%;background:' + fn.color + ';flex:0 0 10px"></span>' +
-              '<input class="field sm" value="' + esc(fn.expr) + '" data-i="' + i + '" style="flex:1">' +
+              '<input class="field sm" value="' + esc(fn.expr) + '" data-i="' + i + '" data-kp="math" style="flex:1">' +
               (fns.length > 1 ? '<button class="bib-mini" data-del="' + i + '" title="删除"><i class="fas fa-times"></i></button>' : '') +
               '</div>' + (fn.err ? '<div style="font-size:10.5px;color:#c0392b;margin:-4px 0 8px 17px">' + esc(fn.err) + '</div>' : '');
           }).join('');
@@ -681,9 +717,9 @@
       hint:'左栏可像打字一样改公式；不确定写法就先点「常用公式」套模板，再改里面的数字。',
       insert:{ label:'插入白板', get:function(api){
         if(!lastSvg){ EN10.toast('公式还没渲染好，稍等一下', 'fa-exclamation-triangle'); return false; }
-        rasterize(lastSvg, lastW, lastH, function(url){
+        rasterize(lastSvg, lastW, lastH, function(url, ww, hh){
           if(!url){ EN10.toast('公式导出失败，请检查写法', 'fa-exclamation-triangle'); return; }
-          EN10.insertImage(url, lastW, lastH, { silent:true });
+          EN10.insertImage(url, ww || lastW, hh || lastH, { silent:true });
           EN10.toast('公式已插入白板', 'fa-check');
           api.close();
         });
@@ -813,13 +849,16 @@
     var img = new Image();
     img.onload = function(){
       try{
-        var s = 2;
+        var s = 2, pad = 6;
         var cv = document.createElement('canvas');
-        cv.width = Math.max(2, Math.round(w * s));
-        cv.height = Math.max(2, Math.round(h * s));
+        cv.width = Math.max(2, Math.round((w + pad * 2) * s));
+        cv.height = Math.max(2, Math.round((h + pad * 2) * s));
         var c = cv.getContext('2d');
-        c.drawImage(img, 0, 0, cv.width, cv.height);
-        cb(cv.toDataURL('image/png'));
+        /* 和化学方程式一致：铺一层白底再画，深色白板上也看得清 */
+        c.fillStyle = '#ffffff';
+        c.fillRect(0, 0, cv.width, cv.height);
+        c.drawImage(img, pad * s, pad * s, Math.round(w * s), Math.round(h * s));
+        cb(cv.toDataURL('image/png'), w + pad * 2, h + pad * 2);
       }catch(e){ cb(null); }
     };
     img.onerror = function(){ cb(null); };
