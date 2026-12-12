@@ -10,7 +10,7 @@
     var C = window.EN10_CONFIG || {};
     var team = C.team || [];
     var teamHtml = team.map(function(t){
-      return '<div class="team-item">' +
+      return '<div class="team-item" title="' + esc(t.name) + (t.role ? ' · ' + esc(t.role) : '') + '">' +
         '<img src="' + esc(t.avatar) + '" alt="' + esc(t.name) + '" loading="lazy">' +
         '<div style="min-width:0"><div class="tn">' + esc(t.name) + '</div><div class="tr">' + esc(t.role || '') + '</div></div>' +
       '</div>';
@@ -21,11 +21,13 @@
         '<div class="glow" aria-hidden="true"><span class="g1"></span><span class="g2"></span><span class="g3"></span>' +
           '<span class="g4"></span><span class="g5"></span></div>' +
         '<div class="about-scroll">' +
+          /* 图标与名称单独一行：以前 tag 也塞在文字块里，文字块比图标高一倍，
+             align-items:center 把图标压到两行中间，看着就是“错位”。 */
           '<div class="about-logo-row">' +
             '<img class="about-logo" src="assets/img/logo.png" alt="ParkerEasiNote10">' +
-            '<div><div class="about-name">Parker<span>EasiNote10</span></div>' +
-              '<div class="about-tag">' + esc(C.cnName || '快捷白板') + ' · ' + esc(C.slogan || '') + '</div></div>' +
+            '<div class="about-name">Parker<span>EasiNote10</span></div>' +
           '</div>' +
+          '<div class="about-tag">' + esc(C.cnName || '快捷白板') + ' · ' + esc(C.slogan || '') + '</div>' +
           '<p class="about-desc">' +
             '面向课堂的轻量白板：笔迹、圈选、课件、板书与课堂工具都在一个页面里。<br>' +
             '已开源，欢迎交流与反馈。技术交流群 <b>' + esc(C.qq || '') + '</b>' +
@@ -51,6 +53,7 @@
       title:'',
       cls:'about-modal',
       content: content,
+      noMax: true,
       actions:[]
     });
     var btn = ov.querySelector('#about-check-update');

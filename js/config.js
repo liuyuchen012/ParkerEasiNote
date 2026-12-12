@@ -6,9 +6,9 @@ window.EN10_CONFIG = {
   name: 'ParkerEasiNote10',
   shortName: 'ParkerEasiNote',
   cnName: '快捷白板',
-  version: '10.2.7',
-  kernel: '10.2.7',
-  build: '2026.11.28',
+  version: '10.3.5',
+  kernel: '10.3.5',
+  build: '2026.12.05',
   slogan: '让板书成为画面里唯一的主角',
   /* 关于页按钮 */
   website: 'https://parkerstudioxkissice.app.workbuddy.host/?sharecode=UZYO5WR4L6',
@@ -25,7 +25,11 @@ window.EN10_CONFIG = {
     { name: '苏易云SYYUN_冲1万粉_', role: '策划', avatar: 'assets/avatars/03-suyiyun.jpg' },
     { name: '数不清的宇宙',          role: '研发', avatar: 'assets/avatars/04-yuzhou.jpg' },
     { name: '8班课代表',             role: '研发', avatar: 'assets/avatars/05-class8.jpg' },
-    { name: '我是电脑糕手',          role: '研发', avatar: 'assets/avatars/06-gaoshou.jpg' }
+    { name: '我是电脑糕手',          role: '研发', avatar: 'assets/avatars/06-gaoshou.jpg' },
+    { name: 'PythonWsr',             role: '架构师', avatar: 'assets/avatars/07-pythonwsr.jpg' },
+    { name: '波澜polan',             role: '纯血液态玻璃效果开发', avatar: 'assets/avatars/08-polan.jpg' },
+    { name: '宸逸leoj',              role: '二创版本开发', avatar: 'assets/avatars/09-leoj.jpg' },
+    { name: 'SYSTEM-OS-qi',          role: '友情参与', avatar: 'assets/avatars/10-systemos.jpg' }
   ],
 
   /* AI 默认接口（可在设置里改） */

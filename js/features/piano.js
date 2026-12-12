@@ -394,6 +394,9 @@
     updateStatus();
   }
   function stopPlay(){
+    (rec.hlTimers || []).forEach(function(t){ clearTimeout(t); });
+    rec.hlTimers = [];
+    if(typeof releaseAll === 'function') releaseAll();
     rec.playNodes.forEach(function(n){ try{ if(n.stop) n.stop(); }catch(e){} });
     rec.playNodes = [];
     rec.playing = false;
@@ -413,6 +416,19 @@
     var dur = Math.max.apply(null, rec.events.map(function(e){ return e.t + e.d; }));
     rec.playStart = nowMs();
     rec.playDur = dur;
+    /* 回放时把琴键也点亮并滚到视野里，不然只听见声音、看不出弹的是哪儿 */
+    rec.hlTimers = rec.hlTimers || [];
+    rec.hlTimers.forEach(function(t){ clearTimeout(t); });
+    rec.hlTimers = [];
+    rec.events.forEach(function(e){
+      rec.hlTimers.push(setTimeout(function(){
+        highlight(e.n, true);
+        scrollToNote(e.n, true);
+      }, Math.max(0, (e.t + 0.12) * 1000)));
+      rec.hlTimers.push(setTimeout(function(){
+        highlight(e.n, false);
+      }, Math.max(0, (e.t + Math.max(0.12, e.d) + 0.12) * 1000)));
+    });
     if(rec.timer) clearInterval(rec.timer);
     rec.timer = setInterval(function(){
       updateStatus();
@@ -499,7 +515,9 @@
     if(ui.play) ui.play.innerHTML = rec.playing ? '<i class="fas fa-stop"></i> 停止' : '<i class="fas fa-play"></i> 回放';
   }
 
+  var keyW = 0;   /* 0 = 自动；否则用手动设定的白键宽度 */
   function whiteKeyWidth(host){
+    if(keyW) return Math.max(14, Math.min(72, keyW));
     /* 以「一屏放下 14 个白键（两个八度）」为舒适档，再夹到 18–44 px：
        桌面偏宽、手机偏窄，超出的部分靠横向滚动 */
     var w = Math.floor(((host.clientWidth || 720) - 8) / 14);
@@ -528,24 +546,52 @@
     ui.wk = wk;
     ui.whites = whites;
 
-    host.querySelectorAll('.pn-key').forEach(function(el){
-      var midi = +el.dataset.m;
-      el.addEventListener('pointerdown', function(e){
-        e.preventDefault();
-        try{ el.setPointerCapture(e.pointerId); }catch(err){}
-        noteOn(midi, 0.86);
-      });
-      function up(e){
-        noteOff(midi);
-        try{ el.releasePointerCapture(e.pointerId); }catch(err){}
-      }
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
-      el.addEventListener('pointerleave', function(e){ if(e.buttons) noteOff(midi); });
-    });
+    bindGliss(host);
 
     /* 打开时把 C4 摆在中间：88 键一屏放不下，默认落在最常弹的位置 */
     setTimeout(function(){ scrollToNote(60, false); }, 30);
+  }
+
+  /* 按住不放、手指滑过琴键时连续发声（刮奏）。
+     逐键监听做不到：手指一离开按钮，pointerleave 就把音断了。
+     所以统一在容器上跟指针走，滑到哪个键就切到哪个键。 */
+  function midiAtPoint(x, y){
+    var el = document.elementFromPoint(x, y);
+    if(el && el.classList && el.classList.contains('pn-key')) return +el.getAttribute('data-m');
+    return null;
+  }
+  function bindGliss(host){
+    /* 键盘会重建（改尺寸时），但事件只挂一次，否则一次按下会触发好几遍 */
+    if(host.dataset.gliss === '1') return;
+    host.dataset.gliss = '1';
+    var active = { last: null, id: null };
+    function begin(e){
+      if(e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      active.id = e.pointerId;
+      active.last = midiAtPoint(e.clientX, e.clientY);
+      if(active.last != null) noteOn(active.last, 0.86);
+      try{ host.setPointerCapture(e.pointerId); }catch(err){}
+    }
+    function move(e){
+      if(active.id !== e.pointerId) return;
+      var m = midiAtPoint(e.clientX, e.clientY);
+      if(m === active.last) return;
+      if(active.last != null) noteOff(active.last);
+      if(m != null) noteOn(m, 0.86);
+      active.last = m;
+    }
+    function end(e){
+      if(active.id !== e.pointerId) return;
+      if(active.last != null) noteOff(active.last);
+      active.last = null;
+      active.id = null;
+      try{ host.releasePointerCapture(e.pointerId); }catch(err){}
+    }
+    host.addEventListener('pointerdown', begin);
+    host.addEventListener('pointermove', move);
+    host.addEventListener('pointerup', end);
+    host.addEventListener('pointercancel', end);
   }
 
   function scrollToNote(midi, smooth){
@@ -589,6 +635,9 @@
         '<div class="side-block"><div class="side-title">音量</div>' +
           '<input type="range" class="set-range" id="pn-vol" min="0" max="100" value="80" style="width:100%">' +
           '<div class="pn-tip" id="pn-vol-v">80%</div></div>' +
+        '<div class="side-block"><div class="side-title">键盘大小</div>' +
+          '<input type="range" class="set-range" id="pn-size" min="14" max="64" step="1" value="28" style="width:100%">' +
+          '<div class="pn-tip" id="pn-size-v">自动适应</div></div>' +
         '<div class="side-block"><div class="side-title">移调</div>' +
           '<div class="chips"><button class="chip" id="pn-tdown">- 12</button>' +
           '<button class="chip" id="pn-tup">+ 12</button></div>' +
@@ -607,6 +656,25 @@
         ui.play = api.pane.querySelector('#pn-play');
         ui.src = api.side.querySelector('#pn-src');
         buildKeys(ui.keys);
+
+        /* 键盘大小：改白键宽度，重建后保持原来的音区不跳走 */
+        var sizeR = api.side.querySelector('#pn-size');
+        var sizeV = api.side.querySelector('#pn-size-v');
+        sizeR.value = String(whiteKeyWidth(ui.keys));
+        sizeV.textContent = '白键 ' + sizeR.value + ' px';
+        sizeR.oninput = function(){ sizeV.textContent = '白键 ' + sizeR.value + ' px'; };
+        sizeR.onchange = function(){
+          var host = ui.keys;
+          var center = 60;
+          if(ui.wk && ui.whites && ui.whites.length){
+            var idx = Math.round((host.scrollLeft + host.clientWidth / 2) / ui.wk);
+            idx = Math.max(0, Math.min(ui.whites.length - 1, idx));
+            center = ui.whites[idx];
+          }
+          keyW = +sizeR.value;
+          buildKeys(host);
+          scrollToNote(center, false);
+        };
 
         ui.rec.onclick = function(){ rec.on ? stopRec() : startRec(); };
         ui.play.onclick = function(){ rec.playing ? stopPlay() : playRec(); };

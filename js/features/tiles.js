@@ -16,7 +16,8 @@
       { id:'timer',   name:'计时器',   icon:'timer',   run:function(){ EN10Timer.open(); } },
       { id:'bib',     name:'板中板',   icon:'board',   run:function(){ EN10Board.open(); } },
       { id:'picker',  name:'随机点名', icon:'picker',  run:function(){ EN10Picker.open(); } },
-      { id:'camera',  name:'视频展台', icon:'camera',  run:function(){ var b=document.getElementById('btn-camera'); if(b) b.click(); } }
+      { id:'camera',  name:'视频展台', icon:'camera',  run:function(){ var b=document.getElementById('btn-camera'); if(b) b.click(); } },
+      { id:'shape',   name:'形状',     icon:'shapes',  run:function(){ EN10.shapePicker(); } }
     ]},
     { id:'cn', name:'语文', icon:'hanzi', color:'#2C6BE0', items:[
       { id:'hanzi',    name:'汉字',   icon:'hanzi',    run:function(){ EN10Subjects.hanzi(); } },
@@ -117,7 +118,11 @@
     /* 可用高度按“屏幕 - 标题 - 内边距”算，不能拿当前内容高度当上限，
        否则第一次排版会把自己越缩越小 */
     var box = Math.max(90, H - 92);
-    var itemH = Math.floor((box / rows - 34) / 4);
+    var maxItems = 1;
+    Array.prototype.forEach.call(cols, function(col){
+        maxItems = Math.max(maxItems, col.querySelectorAll('.mt-item').length);
+    });
+    var itemH = Math.floor((box / rows - 34) / maxItems);
     itemH = Math.max(22, Math.min(78, itemH));
 
     function apply(h){
@@ -176,10 +181,28 @@
     if(open && e.key === 'Escape'){ e.stopPropagation(); close(); }
   }, true);
 
+  function find(id){
+    for(var i = 0; i < GROUPS.length; i++){
+      var g = GROUPS[i];
+      for(var j = 0; j < g.items.length; j++){
+        if(g.items[j].id === id){
+          var it = g.items[j];
+          it.group = g.id;
+          it.groupName = g.name;
+          it.color = g.color;
+          return it;
+        }
+      }
+    }
+    return null;
+  }
+
   window.EN10Tiles = {
     open: openPanel,
     close: close,
     toggle: toggle,
-    isOpen: function(){ return open; }
+    isOpen: function(){ return open; },
+    groups: function(){ return GROUPS; },
+    find: find
   };
 })();

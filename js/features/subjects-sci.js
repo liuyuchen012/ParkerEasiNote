@@ -24,7 +24,48 @@
     { eq:'Fe + CuSO4 -> FeSO4 + Cu', note:'铁钉表面析出红色铜，溶液由蓝色变浅绿色。' },
     { eq:'CH4 + O2 -> CO2 + H2O', note:'甲烷（天然气）燃烧，淡蓝色火焰。' },
     { eq:'C2H5OH + O2 -> CO2 + H2O', note:'乙醇燃烧，放出大量热，可作燃料。' },
-    { eq:'NH3 + HCl -> NH4Cl', note:'两种气体相遇产生白烟，可用于检验氨气。' }
+    { eq:'NH3 + HCl -> NH4Cl', note:'两种气体相遇产生白烟，可用于检验氨气。' },
+    { eq:'H2O2 -> H2O + O2↑', note:'过氧化氢在二氧化锰催化下分解制氧气，是实验室常用方法。' },
+    { eq:'S + O2 -> SO2', note:'硫在氧气中燃烧，发出明亮的蓝紫色火焰，生成有刺激性气味的气体。' },
+    { eq:'Al + O2 -> Al2O3', note:'铝在空气中表面生成致密氧化膜，是铝抗腐蚀的原因。' },
+    { eq:'Cu + O2 -> CuO', note:'铜在空气中加热，表面变黑。' },
+    { eq:'Fe2O3 + HCl -> FeCl3 + H2O', note:'氧化铁溶于盐酸，溶液呈黄色，工业除锈原理。' },
+    { eq:'NaOH + CO2 -> Na2CO3 + H2O', note:'氢氧化钠吸收二氧化碳，需密封保存。' },
+    { eq:'CaO + H2O -> Ca(OH)2', note:'生石灰与水反应放出大量热，可作干燥剂。' },
+    { eq:'Na2CO3 + Ca(OH)2 -> CaCO3↓ + NaOH', note:'工业制烧碱（苛化法）。' },
+    { eq:'BaCl2 + H2SO4 -> BaSO4↓ + HCl', note:'生成不溶于酸的白色沉淀，用于检验硫酸根。' },
+    { eq:'AgNO3 + NaCl -> AgCl↓ + NaNO3', note:'生成白色沉淀，用于检验氯离子。' },
+    { eq:'Fe + HCl -> FeCl2 + H2↑', note:'铁与稀盐酸反应，溶液变浅绿色。' },
+    { eq:'CuO + H2 -> Cu + H2O', note:'氢气还原氧化铜，黑色粉末变红，试管口有水珠。' },
+    { eq:'C + CO2 -> CO', note:'高温下二氧化碳被碳还原为一氧化碳。' },
+    { eq:'CO + O2 -> CO2', note:'一氧化碳燃烧，发出蓝色火焰。' },
+    { eq:'NH4HCO3 -> NH3↑ + H2O + CO2↑', note:'碳酸氢铵受热分解，是氮肥需防潮防晒的原因。' },
+    { eq:'Na + H2O -> NaOH + H2↑', note:'钠与水剧烈反应，浮、熔、游、响、红。' },
+    { eq:'Na + O2 -> Na2O2', note:'钠在空气中燃烧生成淡黄色过氧化钠。' },
+    { eq:'Na2O2 + H2O -> NaOH + O2↑', note:'过氧化钠与水反应，可作供氧剂。' },
+    { eq:'Na2O2 + CO2 -> Na2CO3 + O2', note:'过氧化钠用于呼吸面具和潜水艇供氧。' },
+    { eq:'Al + NaOH + H2O -> NaAlO2 + H2↑', note:'铝溶于强碱溶液，体现铝的两性。' },
+    { eq:'Al + Fe2O3 -> Al2O3 + Fe', note:'铝热反应，放出大量热，可用于焊接钢轨。' },
+    { eq:'Fe + Cl2 -> FeCl3', note:'铁在氯气中燃烧，生成棕黄色的烟。' },
+    { eq:'FeCl3 + Fe -> FeCl2', note:'三氯化铁溶液可腐蚀铜板制印刷电路。' },
+    { eq:'Cu + HNO3 -> Cu(NO3)2 + NO↑ + H2O', note:'铜与稀硝酸反应，生成无色气体，遇空气变红棕色。' },
+    { eq:'Cu + H2SO4 -> CuSO4 + SO2↑ + H2O', note:'铜与浓硫酸共热，体现浓硫酸的强氧化性。' },
+    { eq:'NH3 + O2 -> NO + H2O', note:'氨的催化氧化，工业制硝酸的第一步。' },
+    { eq:'NO + O2 -> NO2', note:'无色一氧化氮遇空气立即变为红棕色二氧化氮。' },
+    { eq:'NO2 + H2O -> HNO3 + NO', note:'二氧化氮与水反应，工业制硝酸。' },
+    { eq:'SO2 + O2 -> SO3', note:'二氧化硫催化氧化，接触法制硫酸的关键一步。' },
+    { eq:'SO2 + H2O -> H2SO3', note:'二氧化硫溶于水生成亚硫酸，溶液显酸性。' },
+    { eq:'Cl2 + NaOH -> NaCl + NaClO + H2O', note:'氯气与碱反应，工业制漂白液。' },
+    { eq:'Cl2 + H2 -> HCl', note:'氢气在氯气中燃烧，发出苍白色火焰。' },
+    { eq:'NaCl + H2O -> NaOH + H2↑ + Cl2↑', note:'电解饱和食盐水（氯碱工业）。' },
+    { eq:'CaCO3 + CO2 + H2O -> Ca(HCO3)2', note:'碳酸钙溶于含二氧化碳的水，溶洞形成原理。' },
+    { eq:'Na2CO3 + CO2 + H2O -> NaHCO3', note:'侯氏制碱法中的重要反应。' },
+    { eq:'NaHCO3 -> Na2CO3 + H2O + CO2↑', note:'碳酸氢钠受热分解，用于焙制糕点。' },
+    { eq:'N2 + H2 -> NH3', note:'合成氨，工业固氮的核心反应。' },
+    { eq:'Mg + CO2 -> MgO + C', note:'镁在二氧化碳中继续燃烧，生成白色固体和黑色碳粒。' },
+    { eq:'Si + NaOH + H2O -> Na2SiO3 + H2↑', note:'硅与强碱反应，体现硅的还原性。' },
+    { eq:'SiO2 + NaOH -> Na2SiO3 + H2O', note:'二氧化硅与碱反应，故盛碱试剂瓶用橡胶塞。' },
+    { eq:'C6H12O6 + O2 -> CO2 + H2O', note:'葡萄糖氧化，是细胞呼吸与发酵的基础反应。' }
   ];
 
   function gcd(a, b){ a = Math.abs(a); b = Math.abs(b); while(b){ var t = a % b; a = b; b = t; } return a || 1; }
@@ -254,9 +295,10 @@
         var label = ch === '->' ? '→' : ch;
         if(ch === '-' && text[i + 1] === '>'){ label = '→'; i++; }
         if(isMark){
-          c.font = '700 26px "PingFang SC",sans-serif';
-          c.fillText(ch, x + 2, base - 24);
-          x += c.measureText(ch).width + 4;
+          /* 与字母同号：气体/沉淀符号是化学式的一部分，缩成小字反而像备注 */
+          c.font = '600 40px "PingFang SC","Microsoft YaHei",sans-serif';
+          c.fillText(ch, x + 1, base - 26);
+          x += c.measureText(ch).width + 2;
         } else if(isSub){
           c.font = '600 24px "PingFang SC",sans-serif';
           c.fillText(ch, x, base + 10);
@@ -662,8 +704,33 @@
             if(pinchDist) targetDist = Math.max(10, Math.min(170, pinchStart * (pinchDist / d)));
           }
         });
+        /* 点击拾取：射线打到哪个球就选哪个。以前没有拾取，
+           点哪儿都被当成中心（太阳），所以“点谁都是太阳”。 */
+        var ray = new THREE.Raycaster();
+        var ndc = new THREE.Vector2();
+        function pickAt(cx, cy){
+          var r = dom.getBoundingClientRect();
+          if(!r.width || !r.height) return;
+          ndc.x = ((cx - r.left) / r.width) * 2 - 1;
+          ndc.y = -((cy - r.top) / r.height) * 2 + 1;
+          ray.setFromCamera(ndc, camera);
+          var targets = bodies.map(function(b){ return b.mesh; });
+          if(sun) targets.push(sun);
+          var hits = ray.intersectObjects(targets, false);
+          if(!hits.length) return;
+          var obj = hits[0].object;
+          if(obj === sun){ setFocus(-1); return; }
+          for(var i = 0; i < bodies.length; i++){
+            if(bodies[i].mesh === obj){ setFocus(i); return; }
+          }
+        }
+
         function up(e){
+          var single = ptrs.size === 1;
+          var moved = drag ? Math.hypot(e.clientX - drag.x, e.clientY - drag.y) : 99;
           ptrs.delete(e.pointerId);
+          /* 只有“几乎没移动”才算点击，否则每次拖动结束都会误选 */
+          if(single && moved < 7) pickAt(e.clientX, e.clientY);
           if(ptrs.size === 0){ drag = null; pinchDist = 0; dom.style.cursor = 'grab'; }
           else if(ptrs.size === 1){
             var only = Array.from(ptrs.values())[0];
