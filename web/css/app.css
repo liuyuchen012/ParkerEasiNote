@@ -25,9 +25,10 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 #bg-layer{position:absolute;top:0;left:0;right:0;bottom:0;z-index:1;display:flex;align-items:center;justify-content:center;overflow:hidden;background-color:transparent;transition:background .3s}
 #bg-layer video{width:100%;height:100%;object-fit:contain;display:block}
 #bg-layer .freeze-frame{width:100%;height:100%;object-fit:contain;display:block}
-#btn-shot{display:none}
-body.camera-mode #btn-shot{display:flex}
-#btn-shot:active{transform:scale(.92)}
+#btn-freeze{display:none}
+body.camera-mode #btn-freeze{display:flex}
+#btn-freeze.on{background:#ff9500;color:#fff}
+#btn-freeze:active{transform:scale(.92)}
 #bg-layer .ppt-viewport{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:#fff;background-position:center;background-repeat:no-repeat;background-size:contain;}
 #bg-layer .ppt-stage{position:absolute;top:50%;left:50%;transform-origin:center center;overflow:hidden;box-shadow:0 2px 20px rgba(0,0,0,0.6);background:#fff;background-position:center;background-repeat:no-repeat;background-size:100% 100%;}
 #bg-layer .ppt-stage .shape { position:absolute; overflow:hidden; box-sizing:border-box; display:none; }
@@ -69,21 +70,24 @@ body.camera-mode #btn-shot{display:flex}
 .tool-btn.active{color:#fff}
 .tool-btn:active{transform:scale(.88)}
 
-/* ===== 小屏底栏：图标化 + 页码键移到右侧竖排，避免与工具栏打架 ===== */
-@media (max-width:760px){
-  #bottom-toolbar{height:46px!important;padding:3px;bottom:12px;border-radius:23px!important;max-width:calc(100vw - 8px)}
-  .tool-btn{width:42px;height:40px!important;margin:0 1px}
-  .tool-btn i{font-size:16px}
-  .tool-btn span{display:none}
-  .tool-indicator{height:40px!important;border-radius:20px!important;top:3px}
-  #bottom-left{left:8px;bottom:12px;height:46px}
-  .left-fab{width:42px;height:42px;font-size:15px;margin-right:6px}
-  #bottom-right{right:6px;top:50%;bottom:auto;transform:translateY(-50%);flex-direction:column;height:auto;padding:5px;border-radius:22px}
-  .page-btn{width:38px;height:38px;font-size:15px;margin:2px 0 0}
-}
-@media (max-width:520px){
-  #btn-camera{display:none}
-}
+/* ===== 紧凑底栏（由 JS 按「等效宽度」加 body.compact-ui，不是 media query） =====
+   为什么不用 @media：media 只看视口宽度，用户把界面缩放调到 60% 之后视口还是 390 px，
+   布局却被永久锁在紧凑态。这里改成按 effW = innerWidth / zoom 判断——缩放调大、等效宽度
+   过了 640，body 上的类自动摘掉，底栏回到完整的 56 px 设计尺寸。
+   窄屏不再弹「建议横屏」就完事：#narrow-warning 里给了一个白底「调缩放」按钮直达设置。 */
+body.compact-ui #bottom-toolbar{height:42px!important;padding:3px;bottom:10px;border-radius:21px!important;
+  max-width:calc(100vw - 160px);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+body.compact-ui #bottom-toolbar::-webkit-scrollbar{display:none}
+body.compact-ui .tool-btn{width:36px;height:36px!important;margin:0 1px}
+body.compact-ui .tool-btn i{font-size:15px}
+body.compact-ui .tool-btn span{display:none}
+body.compact-ui .tool-indicator{height:36px!important;border-radius:18px!important;top:3px}
+/* 左下改成竖排：横排三个按钮会横着吃掉 120 px，正好压到底栏左端 */
+body.compact-ui #bottom-left{left:6px;bottom:10px;height:auto;flex-direction:column;align-items:flex-start}
+body.compact-ui .left-fab{width:36px;height:36px;font-size:14px;margin:0 0 5px 0}
+body.compact-ui .left-fab:last-child{margin-bottom:0}
+body.compact-ui #bottom-right{right:6px;top:auto;bottom:10px;transform:none;flex-direction:column;height:auto;padding:4px;border-radius:20px}
+body.compact-ui .page-btn{width:34px;height:34px;font-size:14px;margin:2px 0 0}
 
 /* ===== 左下角 ===== */
 #bottom-left{position:fixed;bottom:22px;left:20px;z-index:100;display:flex;flex-direction:row;align-items:center;height:56px;transition:transform .3s;transform-origin:bottom left;}
@@ -217,8 +221,10 @@ body.camera-mode #btn-shot{display:flex}
 .set-hint{font-size:11.5px;line-height:1.65;color:#96a1ac;margin-top:10px;text-align:left}
 
 .about-modal{background:linear-gradient(170deg,#d6e8ff 0%,#f0f8ff 40%,#ffffff 100%)!important;text-align:left!important;padding:30px 26px 20px!important}
-.about-modal .about-name{font-size:26px;font-weight:900;color:#000;letter-spacing:-.5px;margin-bottom:18px}
-.about-modal .about-footer{display:flex;justify-content:space-between;align-items:flex-end;font-size:11px;color:#999;margin-top:16px;flex-wrap:wrap;}
+/* 这条旧规则会以更高的优先级盖掉 components.css：font-size 锁死 26px、
+   margin-bottom:18px 让 flex 里名称的 margin box 变成 44px，图标被挤到两行中间，
+   看起来就是「图标和名字错位」。样式统一交给 components.css。 */
+.about-modal .about-footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;}
 .about-modal .about-footer span{white-space:nowrap; margin-right: 8px; }
 .about-modal .about-link{display:inline-block;margin-top:7px;color:#2a7fd4;font-size:11.5px;line-height:1.5;word-break:break-all;text-decoration:none}
 .about-modal .about-link:active{opacity:.65}
@@ -298,8 +304,15 @@ body.camera-mode #btn-shot{display:flex}
 .toast.out{animation:fadeSlideUp .28s ease forwards}
 
 /* ===== 窄屏警告 ===== */
-#narrow-warning{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:6000;display:none;align-items:center;gap:6px;padding:7px 14px;border-radius:11px;background:rgba(255,59,48,.9);color:#fff;font-size:12px;font-weight:600;line-height:1.3;max-width:calc(100vw - 20px);box-shadow:0 6px 18px rgba(0,0,0,.32);pointer-events:none}
+#narrow-warning{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:6000;display:none;flex-direction:column;align-items:center;gap:6px;padding:8px 14px 9px;border-radius:12px;background:rgba(255,59,48,.9);color:#fff;font-size:12px;font-weight:600;line-height:1.3;max-width:calc(100vw - 20px);box-shadow:0 6px 18px rgba(0,0,0,.32);pointer-events:none}
+#narrow-warning .nw-line{display:flex;align-items:center;gap:6px}
 #narrow-warning i{font-size:13px;margin-right:2px;flex:0 0 auto}
+/* 白底小按钮：窄屏不去压扁底栏，而是把用户送去设置里调缩放 */
+#narrow-zoom{pointer-events:auto;height:26px;padding:0 14px;border:none;border-radius:8px;background:#fff;color:#161616;
+  font-family:inherit;font-size:12px;font-weight:800;letter-spacing:.3px;cursor:pointer;
+  box-shadow:0 2px 8px rgba(0,0,0,.28);transition:transform .14s,box-shadow .14s}
+#narrow-zoom:hover{box-shadow:0 4px 14px rgba(0,0,0,.34)}
+#narrow-zoom:active{transform:scale(.94)}
 
 /* 缩放确认：10 秒倒计时，超时自动恢复原缩放 */
 #zoom-confirm{position:fixed;left:50%;bottom:96px;transform:translate(-50%,14px);z-index:26000;display:none;
@@ -329,8 +342,8 @@ body.camera-mode #btn-shot{display:flex}
 /* ===== 右侧抽屉 ===== */
 .drawer-overlay{position:fixed;top:0;left:0;right:0;bottom:0;z-index:8500;background:rgba(4,10,18,.55);opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s}
 .drawer-overlay.open{opacity:1;visibility:visible}
-.drawer{position:fixed;top:0;right:0;width:min(300px,85vw);height:100%;z-index:8600;background:rgba(24,34,46,.95);border-left:1px solid rgba(255,255,255,.1);transform:translateX(100%);transition:transform .35s cubic-bezier(.16,1,.3,1);display:flex;flex-direction:column}
-.drawer.open{transform:translateX(0)}
+.drawer{position:fixed;top:0;right:0;width:min(300px,85vw);height:100%;z-index:8600;background:rgba(24,34,46,.95);border-left:1px solid rgba(255,255,255,.1);transform:translateX(100%);transition:transform .35s cubic-bezier(.16,1,.3,1);display:flex;flex-direction:column;pointer-events:none}
+.drawer.open{transform:translateX(0);pointer-events:auto}
 .drawer-head{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid rgba(255,255,255,.08);font-size:15px;font-weight:600;flex-shrink:0}
 .drawer-close{background:none;border:none;color:#fff;font-size:18px;cursor:pointer;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .drawer-close:hover{background:rgba(255,255,255,.1)}
@@ -351,8 +364,7 @@ body.camera-mode #btn-shot{display:flex}
 .ai-stop-btn:active{transform:scale(.9)}
 
 /* ===== PPT 放映 UI 缩小自适应（只缩右上角，底栏保持原尺寸） ===== */
-body.ppt-mode #top-right { transform: scale(0.5) !important; }
-body.ppt-mode #top-right { transform-origin: top right; }
+/* 打开文件后不再缩小工具栏：小屏上缩小后按钮几乎点不中，保持原尺寸更好用 */
 body.ppt-mode #tool-more, body.ppt-mode #tool-ai, body.ppt-mode #btn-camera { opacity: 0 !important; width: 0 !important; padding: 0 !important; margin: 0 !important; pointer-events: none !important; overflow: hidden !important; }
 /* 放映时「选择」用来点音频/视频：显示出来，并让画布不拦截点击 */
 body.ppt-mode #tool-select{opacity:1!important;width:auto!important;padding:0 8px!important;margin:0 2px!important;
@@ -544,7 +556,7 @@ body.prep-annotate .prep-order-chip{display:none!important}
 .md-body .md-hr-soft{height:1px;background:linear-gradient(90deg,transparent,#dfe6ec,transparent);margin:14px 0;border:0}
 
 /* ===== 打开的文件 / 备课 时底栏缩小（PPT 放映保持正常大小） ===== */
-body.doc-mode #bottom-left, body.doc-mode #bottom-right, body.doc-mode #top-right { transform: scale(0.5) !important; }
+/* 文档模式同样保持原尺寸 */
 body.doc-mode #bottom-toolbar { transform: translateX(-50%) scale(0.5) !important; transform-origin: bottom center; will-change: transform; }
 body.doc-mode #bottom-left { transform-origin: bottom left; }
 body.doc-mode #bottom-right { transform-origin: bottom right; }

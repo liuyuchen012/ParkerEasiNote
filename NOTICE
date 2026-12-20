@@ -14,29 +14,22 @@ ParkerEasiNote（快捷白板10）
 原作者同意的前提下适用。若本 NOTICE 与作者的原始说明存在冲突，以作者的
 说明为准。
 
------ 在线演示页面与 API Key 使用风险声明 -----
+----- 在线版与本地完整版说明 -----
 
-仓库根目录的 index.html 为在线演示入口。该页面以内嵌方式加载
-快捷白板10.html 的副本，并在加载时对该副本施加限制：禁用 API Key 输入
-界面及全部 AI 相关功能。仓库中的原始文件 快捷白板10.html 未被改动。
+仓库根目录的 index.html 为应用入口。在线版通过 web/ 目录部署到 GitHub Pages，
+其中的 web/index.html 以 iframe 内嵌 web/src/index.html（根目录源码的同步副本）。
 
-作出上述限制的原因是：在网页环境中录入第三方 API Key 存在固有风险，
-包括但不限于：Key 在网络传输过程中被截获；被浏览器扩展或开发者工具读取；
-页面被篡改或被注入恶意脚本；以及因共享设备、浏览器缓存或存储导致泄漏。
-一旦 Key 泄漏，可能产生未经授权的调用、配额消耗与费用。
+在线版与本地完整版功能一致。用户在任何环境中使用 AI 功能的费用、损失、
+数据泄露风险均由用户自行承担。在网页环境中录入第三方 API Key 存在固有风险
+（网络截获、浏览器扩展读取、页面篡改、共享设备泄漏等），一旦泄漏可能产生
+未经授权的调用、配额消耗与费用。据此声明：
 
-据此声明如下：
-
-1. 用户不应在在线演示页面，或在任何不受其自身控制的网页环境中录入 API Key。
-2. 在线演示页面及其内嵌副本按「现状」提供，仅为功能展示之用；对其可用性、
-   完整性与安全性不作任何明示或默示的保证。
-3. 若用户绕过上述限制，或在其他环境（包括本地完整版、二次分发版本及第三方
-   部署）中自行录入并使用 API Key 或相关 AI 服务，由此产生的任何费用、损失、
-   数据泄露或法律纠纷，均由用户自行承担；pythonWsr 作为代理上传者不承担
-   任何责任。
-4. 与软件本身的功能、缺陷及使用相关的问题，请径行联系原作者 ParkerStudio
-   反馈。pythonWsr 不参与软件功能的设计与维护，无权亦不就此作出任何承诺，
-   并不承担任何责任。
+1. 用户不应在任何不受其自身控制的网页环境中录入 API Key。
+2. 在线版及本地完整版均按「现状」提供，对其可用性、完整性与安全性不作任何
+   明示或默示的保证。
+3. 用户自行录入并使用 API Key 或相关 AI 服务产生的任何费用、损失、数据泄露
+   或法律纠纷，均由用户自行承担。
+4. 与软件功能、缺陷及使用相关的问题，请联系原作者 ParkerStudio 反馈。
 
 ----- English -----
 
@@ -53,72 +46,60 @@ the author's instructions prevail.
 
 Any third-party components remain under their respective licenses.
 
------ Online Demo Page and API Key Risk Disclaimer -----
+----- Online Version and Local Full Version -----
 
-The file index.html in the repository root is an online demo entry point. It
-loads an embedded copy of 快捷白板10.html and applies restrictions to that copy
-at load time: the API Key input interface and all AI-related features are
-disabled. The original file, 快捷白板10.html, is not modified.
+The index.html in the repository root is the application entry point. The
+online version is deployed to GitHub Pages from the web/ directory, where
+web/index.html embeds web/src/index.html (a synced copy of the root sources)
+in an iframe.
 
-These restrictions are imposed because entering a third-party API Key in a web
-page carries inherent risks, including but not limited to: interception of the
-key in transit; disclosure through browser extensions or developer tools;
-tampering with, or script injection into, the page; and leakage through shared
-devices, browser caches or storage. A leaked key may result in unauthorised
-calls, quota consumption and charges.
+The online version and the local full version provide identical features. Any
+costs, losses or data-disclosure risks arising from the user's use of AI
+features in any environment are borne solely by the user. Entering a third-party
+API Key in a web environment carries inherent risks (interception in transit,
+reading by browser extensions, page tampering, leakage on shared devices, etc.);
+once leaked, the key may result in unauthorised calls, quota consumption and
+charges. Accordingly:
 
-Accordingly:
+1. Users must not enter an API Key in any web environment outside their own control.
+2. The online version and the local full version are provided "AS IS", without
+   warranties of any kind, express or implied, including as to availability,
+   integrity or security.
+3. Any charges, losses, data disclosure or legal disputes arising from a user
+   entering and using an API Key or related AI services are borne solely by the user.
+4. Questions concerning the software's functionality, defects or usage should be
+   directed to the original author, ParkerStudio.
 
-1. Users must not enter an API Key into the online demo page, or into any web
-   environment outside their own control.
-2. The online demo page and its embedded copy are provided "AS IS" and for
-   demonstration purposes only, without warranties of any kind, express or
-   implied, including as to availability, integrity or security.
-3. Any charges, losses, data disclosure or disputes arising from a user
-   bypassing these restrictions, or from entering and using an API Key in any
-   other environment (including the local full version, redistributed builds
-   or third-party deployments), are borne solely by the user. pythonWsr, as
-   the authorised uploader, accepts no liability for any of the foregoing.
-4. Questions concerning the software's functionality, defects or usage should
-   be directed to the original author, ParkerStudio. pythonWsr does not design
-   or maintain the software's features and makes no representations, warranties
-   or commitments in that regard, and accepts no liability therefor.
+----- pr.py / prlib/ / docs/PR.md 专有声明 -----
 
------ 构建与权限说明（test 分支打包产物，非协议条款）-----
+pr.py、prlib/ 目录与 docs/PR.md 为 pythonWsr 独立编写的工具与文档，不属于
+本仓库原有作品（快捷白板10 / ParkerEasiNote），亦非其衍生作品。上述内容不适用
+本仓库根目录 LICENSE 中的 MIT 协议，版权归 pythonWsr 所有，保留所有权利。
+详见 LICENSE-PRPY。
 
-一、权限映射（APK / IPA / DMG 一致）
+本仓库原有作品（快捷白板10 / ParkerEasiNote）的著作权仍归原作者 ParkerStudio
+所有，其 MIT 授权不受本节影响。
 
-状态    能力        Android                          iOS / macOS
-可用    相机        CAMERA（运行时申请）              NSCameraUsageDescription
-可用    麦克风      RECORD_AUDIO（运行时申请）        NSMicrophoneUsageDescription
-降级    写入存储    WRITE_EXTERNAL_STORAGE            NSPhotoLibraryAddUsageDescription
-                    （maxSdkVersion=28）
-忽略    网络访问    INTERNET                          —（WKWebView 无对应权限）
+----- English -----
 
-说明：
-1. Android 侧除清单权限外，还需 WebChromeClient.onPermissionRequest 放行，
-   MainActivity 已实现；否则页面能点但拿不到摄像头/麦克风流。
-2. iOS 额外声明 NSPhotoLibraryUsageDescription（选图读取）。
-3. macOS 缺少 usage description 时，WKWebView 请求摄像头会直接崩溃。
+pr.py / prlib/ / docs/PR.md — Proprietary Notice
 
-二、Android 11+ 安装前提
+pr.py, the prlib/ directory and docs/PR.md are independent works authored
+solely by pythonWsr. They are not part of, nor derived from, the original
+ParkerEasiNote work, and are NOT covered by the MIT License in the
+repository root LICENSE file. All rights reserved. See LICENSE-PRPY.
 
-1. APK 必须带 v2 签名（build.sh 已显式开启 v1/v2/v3 并打印证书 SHA-256）。
-2. resources.arsc 必须未压缩且 4 字节对齐（build.sh 已用 zipalign 校验）。
-3. 若设备曾安装过不同签名密钥的旧版本，需要先卸载再安装。
-4. 通过即时通讯软件转发的 .apk 可能被改名/截断，请从 GitHub Actions
-   artifact 直接下载原始文件。
+The original ParkerEasiNote work remains copyright (c) 2026 ParkerStudio
+under the MIT License; this section does not affect it.
 
-三、图标
+----- 版本变迁说明 -----
 
-IPA 由 build.sh 用 sips 从 AppIcon-1024.png 生成 9 个尺寸并写入 Info.plist；
-DMG 由 sips + iconutil 从 web/assets/img/logo.png（回退 AppIcon-1024.png）
-生成 AppIcon.icns。缺少图标时构建会失败，不再静默产出白图标。
+本仓库自 2026-11 起从单文件 快捷白板10.html 升级为多文件结构，入口为 index.html，
+在线版部署于 web/ 目录。旧文件 快捷白板10.html 已移除。
 
-四、图标母版与产物收集
+----- Version History -----
 
-1. 三端统一使用根目录 快捷白板10.ico 导出的 assets/icon-256.png：
-   APK 的 mipmap-* 已由该母版重新生成，IPA/DMG 构建时用 sips/iconutil 生成各尺寸；
-   Windows exe 使用的 verify-build/res/app.ico 与该 ico 为同一文件。
-2. 本地收集产物：bash tools/fetch_artifacts.sh 会把 test 分支最近一次成功的
-   html/exe/apk/ipa/dmg 下载到仓库根目录 out/（/out/ 已被 .gitignore 忽略）。
+Since November 2026 this repository has migrated from the single-file
+快捷白板10.html to a multi-file structure with index.html as the entry point;
+the online version is deployed from the web/ directory. The old file
+快捷白板10.html has been removed.

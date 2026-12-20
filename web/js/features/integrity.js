@@ -47,11 +47,14 @@
     if(typeof window.EN10Tiles === 'undefined') missing.push('js/features/tiles.js');
     if(typeof window.EN10TTS === 'undefined') missing.push('js/features/tts.js');
     if(typeof window.PPTExt === 'undefined') missing.push('js/features/ppt-ext.js');
+    if(typeof window.EN10Platform === 'undefined') missing.push('js/features/platform.js');
+    if(typeof window.EN10ResourceLibrary === 'undefined') missing.push('js/features/resource-library.js');
     if(!hasCss()) missing.push('css/*.css');
   }
 
   function asyncCheck(){
     var jobs = [
+      probeImage('assets/img/favicon.svg').then(function(ok){ if(ok === false) missing.push('assets/img/favicon.svg'); }),
       probeImage('assets/img/logo.png').then(function(ok){ if(ok === false) missing.push('assets/img/logo.png'); }),
       probe('data/hanzi.js').then(function(ok){ if(ok === false) missing.push('data/hanzi.js'); }),
       probe('data/poems.js').then(function(ok){ if(ok === false) missing.push('data/poems.js'); }),

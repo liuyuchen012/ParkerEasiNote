@@ -1,0 +1,34 @@
+# 代码所有者（CODEOWNERS）
+#
+# 作用：main 已启用「必须走 PR + 需要代码所有者评审」的规则集。
+# 任何 PR 只要触碰到下列路径，都会自动请求对应 owner 评审；
+# 仓库所有者（@pythonWsr）在规则集中配置了 bypass，可直接推送。
+#
+# 语法：<匹配路径> <owner>，文件末尾的规则优先级最高。
+# GitHub 会从分支的 .github/CODEOWNERS、根目录 CODEOWNERS、docs/CODEOWNERS
+# 三个位置之一读取（取第一个存在的）。
+
+# 默认：仓库内所有文件由维护者评审
+* @pythonWsr
+
+# 主程序
+/index.html @pythonWsr
+/DELETEME.md @pythonWsr
+
+# 代码所有者配置本身：防止被绕过
+/.github/CODEOWNERS @pythonWsr
+
+# 自动化与发布相关，改动风险高
+/.github/workflows/ @pythonWsr
+/version.json @pythonWsr
+
+# pr.py 工具链（pythonWsr 独立编写，非 MIT 授权，见 LICENSE-PRPY）
+/pr.py @pythonWsr
+/prlib/ @pythonWsr
+
+# 授权与声明文件
+/LICENSE @pythonWsr
+/NOTICE @pythonWsr
+
+# GitHub Pages 发布入口
+/web/index.html @pythonWsr

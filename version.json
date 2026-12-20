@@ -1,35 +1,5 @@
 {
-  "schema": 2,
-  "latest": "10.0.5",
-  "released": "2026-11-15T12:30:00+08:00",
-  "channel": "stable",
-  "min_supported": "10.0.0",
-  "release_url": "https://github.com/pythonWsr/ParkerEasiNote/releases/tag/v10.0.5",
-  "notes": "按格式分别指向各自最新版本：HTML 为 10.0.5，桌面端与移动端安装包为 10.0.3。",
-  "assets": {
-    "html": {
-      "version": "10.0.5",
-      "url": "https://github.com/pythonWsr/ParkerEasiNote/releases/download/v10.0.5/ParkerEasiNote-10.0.5.html",
-      "size": 336575,
-      "sha256": "9fdbaa7b5a10bf97496dc71187b3234bce1a6bdd798ac586b19d3829dac65521"
-    },
-    "exe": {
-      "version": "10.0.3",
-      "url": "https://github.com/pythonWsr/ParkerEasiNote/releases/download/v10.0.5/ParkerEasiNote-10.0.5.exe",
-      "size": 3560654,
-      "sha256": "4b669d24ad7c37e76c85c357d230a0a308d987323b1b7f7d44d07371e0e3c865"
-    },
-    "apk": {
-      "version": "10.0.3",
-      "url": "https://github.com/pythonWsr/ParkerEasiNote/releases/download/v10.0.5/ParkerEasiNote-10.0.5.apk",
-      "size": 634610,
-      "sha256": "792105549e47b167de8c164ab117cf6358ef717fdec49091d9bcb5cb7c3fe1f9"
-    },
-    "ipa": {
-      "version": "10.0.3",
-      "url": "https://github.com/pythonWsr/ParkerEasiNote/releases/download/v10.0.5/ParkerEasiNote-10.0.5.ipa",
-      "size": 343085,
-      "sha256": "cd31e7de2f0628d81ce7fc3538f2935a28140b421f993b35e0227ceed066b49e"
-    }
-  }
+  "version": "10.4.0",
+  "date": "2026-12-20",
+  "notes": "接入 AgoraIn 平台：启动页与左侧菜单新增资源库；统一登录默认走主站 /sso/login（后端为 auth.615mc.cn 聚合登录，避免来源校验失败）；AgoraIn 登录页 logo 使用 favicon.svg（白板自身的 logo.png / logo-pn.png 保持不变）；接入 /api/v4/drive 支持文件夹、搜索、学科筛选、缩略图，支持导入画布（图片 / PDF / Office 转 PDF）与打开 PPTX 播放；资源库支持 AgoraIn 与外部 WebDAV 两种连接，两者均支持上传和删除文件；AgoraIn 资源库可额外挂载为本地盘（WebDAV）；AI 支持平台 AI 额度（经平台模型代理按区域额度结算）与自定义 OpenAI 兼容接口双模式。"
 }

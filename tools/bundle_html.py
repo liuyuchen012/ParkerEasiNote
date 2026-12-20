@@ -52,6 +52,7 @@ PROBE_FIXES = [
     ("probe('vendor/pdf.worker.min.js')", "Promise.resolve(null)"),
     ("probe('assets/fonts/PatrickHand.ttf')", "Promise.resolve(null)"),
     ("probeImage('assets/img/logo.png')", "Promise.resolve(true)"),
+    ("probeImage('assets/img/favicon.svg')", "Promise.resolve(true)"),
 ]
 
 PDF_WORKER_LITERAL = '"vendor/pdf.worker.min.js"'

@@ -147,19 +147,17 @@
     st.opened = false;
     layer.classList.remove('on');
   }
-  /* 收起：把顶部胶囊彻底藏起来；正在走的时间先暂停，下次打开不会“莫名少了几分钟” */
+  /* 收起：把顶部胶囊彻底藏起来。已经起跑的计时直接归零——
+     老师收起计时器就是要结束这一环节，留着秒数下次打开反而要手动清。 */
   function hideTimer(){
     st.opened = false;
     layer.classList.remove('on');
-    if(st.running){
-      st.elapsed = nowElapsed();
-      st.baseElapsed = st.elapsed;
-      st.running = false;
-    }
+    var wasRunning = st.running;
+    if(wasRunning) resetTimer();
     fab.classList.add('hidden');
     if(big) big.classList.remove('on');
     update();
-    EN10.toast('计时器已收起，可在「更多 → 计时器」重新打开', 'fa-stopwatch');
+    EN10.toast(wasRunning ? '计时已结束并重置' : '计时器已收起，可在「更多 → 计时器」重新打开', 'fa-stopwatch');
   }
 
   function toggleRun(){

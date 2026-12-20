@@ -1,0 +1,113 @@
+# sync-web：把根目录源码单向同步到 web/src/，再由原版 deploy 作业发布 web/ 到 GitHub Pages。
+# 自定义域名由 web/CNAME 提供（blackboard.615mc.cn）。
+#
+# 防循环三重保险：
+#   1. paths 不含 web/**（本 workflow 自己的 push 不会再次触发）
+#   2. commit message 带 [skip ci]
+#   3. if: 跳过 bot 账号触发的 push
+#
+# 同步提交使用仓库自带 GITHUB_TOKEN（不再依赖 PR_BOT 应用密钥）；
+# 部署作业保持原版结构：web/ → upload-pages-artifact → deploy-pages。
+name: sync-web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'README.md'
+      - 'version.json'
+      - 'css/**'
+      - 'js/**'
+      - 'vendor/**'
+      - 'assets/**'
+      - 'data/**'
+      - 'web/index.html'                  # 壳变更需重新部署
+      - 'web/CNAME'                       # 自定义域名变更需重新部署
+      - 'web/.nojekyll'                   # Pages 直出，不经 Jekyll
+      - '.github/workflows/sync-web.yml'  # workflow 自身变更触发一次验证
+  workflow_dispatch:                    # 手动触发（重试/验证）
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-web
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    # 防循环：bot 账号触发的 push 不再执行
+    if: ${{ !contains(github.actor, '[bot]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: 同步根目录到 web/src
+        run: |
+          set -e
+          for path in index.html README.md version.json css js vendor assets data; do
+            if [ -e "$path" ]; then
+              rm -rf "web/src/$path"
+              cp -r "$path" "web/src/$path"
+            fi
+          done
+
+      - name: 路径白名单检查（纵深防御）
+        run: |
+          set -e
+          CHANGED=$(git status --porcelain | awk '{print $2}')
+          if [ -z "$CHANGED" ]; then
+            echo "无改动，跳过"
+            exit 0
+          fi
+          echo "$CHANGED" | grep -v '^web/src/' && {
+            echo "错误：sync-web 只允许修改 web/src/**，检测到越界路径"
+            exit 1
+          } || true
+
+      - name: 提交并推送
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "无改动"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/src/
+          git commit -m "chore(sync-web): 同步根目录到 web/src [skip ci]"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}"
+          git push origin HEAD:main
+
+  deploy:
+    needs: sync
+    if: ${{ !cancelled() && needs.sync.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write       # 写 Pages
+      id-token: write    # OIDC token，deploy-pages 必需
+      contents: read     # checkout 只读
+      actions: read      # 读取本 run 的 artifact 元数据（deploy-pages 必需）
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages              # 防止两个 deploy 并发（与 sync 的 group: sync-web 独立）
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main             # 关键：拿 bot 刚 push 的最新 main
+          fetch-depth: 1
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web             # 打包 web/ 作为 artifact 根
+      - uses: actions/deploy-pages@v4
+        id: deployment

@@ -1,0 +1,62 @@
+# 飞书问卷 → 目标多维表格 同步（v0.1）
+#
+# 北京时间 8:00 / 12:00 / 16:00 / 18:00 / 19:30 / 21:00 / 22:30 / 0:00
+# 转 UTC 后：0:00,4:00,8:00,10:00,11:30,13:00,14:30,16:00
+# 北京时间 0:00 = 前一日 16:00 UTC，cron 里用 16:00 UTC 表示
+name: feishu-survey-sync
+
+on:
+  schedule:
+    - cron: '0 0,4,8,10,13,14,16 * * *'
+    - cron: '30 11 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "只读演练（不写目标表、不推进游标）"
+        type: boolean
+        default: false
+      cursor_override:
+        description: "仅 dry-run：临时游标 JSON，如 {\"last_submit_time\":0,\"last_record_id\":\"\"}"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feishu-survey-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 安装依赖
+        run: python -m pip install --quiet requests
+
+      - name: 执行同步
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          FEISHU_SURVEY_APP_TOKEN: ${{ secrets.FEISHU_SURVEY_APP_TOKEN }}
+          FEISHU_SURVEY_TABLE_ID: ${{ secrets.FEISHU_SURVEY_TABLE_ID }}
+          FEISHU_TARGET_APP_TOKEN: ${{ secrets.FEISHU_TARGET_APP_TOKEN }}
+          FEISHU_TARGET_TABLE_ID: ${{ secrets.FEISHU_TARGET_TABLE_ID }}
+          SHARE_TOKEN: ${{ secrets.SHARE_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          CURSOR_OVERRIDE: ${{ inputs.cursor_override }}
+          # 未确认项：保持默认，不擅自启用
+          IDEMPOTENCY_PREFIX: ""
+          ATTACHMENTS_ENABLED: "0"
+          CURSOR_MISSING: "error"
+          SKIP_EMPTY_DESCRIPTION: "1"
+        run: python tools/feishu_survey_sync.py
