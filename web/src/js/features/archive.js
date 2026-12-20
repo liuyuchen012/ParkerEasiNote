@@ -266,7 +266,7 @@
     var u = p && p.isLoggedIn() ? p.user() : null;
     if(u){
       btn.innerHTML = '<i class="fas fa-user-circle"></i><span>' + esc(u.displayName || u.username || '已登录') + '</span>';
-      btn.title = '平台账号：' + (u.loginName || u.username || '');
+      btn.title = 'AgoraIn 账号：' + (u.loginName || u.username || '');
       btn.classList.add('on');
     } else {
       btn.innerHTML = '<i class="far fa-user-circle"></i><span>登录</span>';

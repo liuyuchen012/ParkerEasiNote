@@ -167,6 +167,13 @@ html.rl-open .modal-overlay{ z-index: 9600; }
 .rl-ai-pill i{ color: #2DC360; font-size: 12px; }
 .rl-ai-pill b{ font-size: 12px; color: #1c6f3d; }
 .rl-ai-pill:hover{ background: #e7f8ed; }
+.rl-webdav-pill{
+  display: flex; align-items: center; gap: 5px; height: 34px; padding: 0 11px; border-radius: 17px;
+  border: 1px solid #dbe7ff; background: #f3f7ff; color: #2563eb; font-size: 11.5px; cursor: pointer;
+  white-space: nowrap;
+}
+.rl-webdav-pill i{ color: #3b82f6; font-size: 12px; }
+.rl-webdav-pill:hover{ background: #e8f1ff; }
 .rl-user{
   display: flex; align-items: center; gap: 7px; height: 36px; padding: 3px 8px 3px 4px;
   border: 0; border-radius: 18px; background: transparent; cursor: pointer; min-width: 0;
@@ -492,6 +499,54 @@ html.rl-open .modal-overlay{ z-index: 9600; }
 }
 .rl-content::-webkit-scrollbar-thumb:hover{ background: #c8d4cd; background-clip: padding-box; }
 
+/* WebDAV 挂载面板 */
+.modal.rl-dav-modal{ max-width: 600px; text-align: left; }
+.rl-dav-lead{ display: flex; gap: 12px; align-items: flex-start; padding: 2px 0 14px; }
+.rl-dav-lead-icon{
+  width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; background: #eef4ff; color: #2f6fed;
+  display: flex; align-items: center; justify-content: center; font-size: 17px;
+}
+.rl-dav-lead b{ display: block; font-size: 14px; color: #17201c; margin-bottom: 4px; }
+.rl-dav-lead span{ display: block; font-size: 11.5px; line-height: 1.6; color: #718078; }
+.rl-dav-rows{ display: flex; flex-direction: column; gap: 8px; }
+.rl-dav-row{ display: flex; align-items: center; gap: 8px; }
+.rl-dav-k{ flex: 0 0 78px; font-size: 11.5px; color: #78867e; }
+.rl-dav-row code{
+  flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; word-break: break-all;
+  padding: 8px 10px; border: 1px solid #e3eae6; border-radius: 8px; background: #f7faf8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px;
+  color: #1e2a24; line-height: 1.5;
+}
+.rl-dav-copy{
+  flex: 0 0 auto; height: 30px; padding: 0 9px; border: 1px solid #dbe7ff; border-radius: 8px;
+  background: #f3f7ff; color: #2563eb; font-size: 11px; cursor: pointer;
+  display: flex; align-items: center; gap: 4px;
+}
+.rl-dav-copy:hover{ background: #e8f1ff; }
+.rl-dav-toolbar{ display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.rl-dav-copyall{
+  height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: #2DC360; color: #fff;
+  font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px;
+}
+.rl-dav-copyall:hover{ background: #25ad53; }
+.rl-dav-auth{ font-size: 11px; color: #8a978f; }
+.rl-dav-notes{ margin-top: 14px; padding: 11px 13px; border-radius: 10px; background: #f7faf8; border: 1px solid #edf1ef; }
+.rl-dav-notes b{ display: block; font-size: 11.5px; color: #3b4841; margin-bottom: 5px; }
+.rl-dav-notes ul{ margin: 0; padding-left: 17px; color: #6f7d75; font-size: 11px; line-height: 1.65; }
+.rl-dav-notes li{ margin: 2px 0; }
+.rl-dav-loading{ display: flex; align-items: center; justify-content: center; gap: 9px; padding: 36px 10px; color: #7f8d85; font-size: 12.5px; }
+.rl-dav-error{ display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 24px 10px; text-align: center; }
+.rl-dav-error-icon{
+  width: 42px; height: 42px; border-radius: 50%; background: #fff3e9; color: #e58a27;
+  display: flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 2px;
+}
+.rl-dav-error b{ font-size: 13px; color: #2a352f; }
+.rl-dav-error span{ font-size: 11.5px; color: #7c8a82; line-height: 1.6; max-width: 420px; }
+.rl-dav-retry{
+  height: 32px; padding: 0 12px; margin-top: 4px; border: 0; border-radius: 8px; background: #2DC360;
+  color: #fff; font-size: 11.5px; cursor: pointer;
+}
+
 @keyframes rl-spin{ to{ transform: rotate(360deg); } }
 @keyframes rl-shimmer{ 0%{ background-position: 100% 0; } 100%{ background-position: -100% 0; } }
 
@@ -513,6 +568,8 @@ html.rl-open .modal-overlay{ z-index: 9600; }
   .rl-header{ gap: 10px; padding: 0 14px; }
   .rl-brand-text span{ display: none; }
   .rl-ai-pill{ display: none; }
+  .rl-webdav-pill{ width: 34px; padding: 0; justify-content: center; }
+  .rl-webdav-pill span{ display: none; }
   .rl-main-head{ padding: 10px 16px 0; }
   .rl-crumb-row{ padding: 10px 16px; }
   .rl-content{ padding: 14px 16px 26px; }
@@ -548,6 +605,10 @@ html.rl-open .modal-overlay{ z-index: 9600; }
   .pf-sso-card{ width: 100%; height: 94vh; border-radius: 16px; }
   .pf-sso-brand span{ display: none; }
   .pf-sso-foot span{ display: none; }
+  .rl-dav-row{ flex-wrap: wrap; row-gap: 5px; }
+  .rl-dav-k{ flex: 0 0 100%; }
+  .rl-dav-copy{ margin-left: auto; }
+  .rl-dav-toolbar{ flex-wrap: wrap; }
 }
 @media (max-width: 440px){
   .rl-content, .rl-skeleton{ grid-template-columns: 1fr; }

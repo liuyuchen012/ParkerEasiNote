@@ -61,7 +61,7 @@
   function fetchBalance(){
     if(mode() === 'platform'){
       var p = platform();
-      if(!p || !p.isLoggedIn()) return Promise.resolve({ ok:false, text:'未登录平台账号' });
+      if(!p || !p.isLoggedIn()) return Promise.resolve({ ok:false, text:'未登录 AgoraIn 账号' });
       return p.ai.quota().then(function(q){
         var text = '¥ ' + (Number(q && q.balanceYuan) || 0).toFixed(2) +
           '（' + ((q && q.regionId) || '当前区域') + ' AI 额度）';
@@ -157,7 +157,7 @@
             '<div class="set-sub" id="ai-mode-sub"></div>' +
           '</div>' +
           '<div class="side-block" id="ai-platform-block">' +
-            '<span class="lbl">AgoraIn 平台账号</span>' +
+            '<span class="lbl">AgoraIn 账号</span>' +
             '<div class="set-sub" id="ai-platform-state" style="margin-top:2px"></div>' +
             '<div class="set-sub" id="ai-platform-quota" style="margin-top:2px"></div>' +
             '<div class="chips" id="ai-platform-actions" style="margin-top:6px">' +
@@ -187,7 +187,7 @@
             if(selectedMode === 'platform'){
               var p = platform();
               if(!p){ EN10.toast('平台模块未加载', 'fa-exclamation-triangle'); return; }
-              if(!p.isLoggedIn()){ EN10.toast('请先登录平台账号', 'fa-exclamation-triangle'); return; }
+              if(!p.isLoggedIn()){ EN10.toast('请先登录 AgoraIn 账号', 'fa-exclamation-triangle'); return; }
               p.ai.setMode('platform');
             } else {
               var base = o.querySelector('#api-base').value.trim();
@@ -241,7 +241,7 @@
         return;
       }
       if(!p.isLoggedIn()){
-        stateEl.textContent = '尚未登录平台账号';
+        stateEl.textContent = '尚未登录 AgoraIn 账号';
         quotaEl.textContent = '';
         loginBtn.textContent = '登录平台';
         loginBtn.style.display = '';
@@ -249,7 +249,7 @@
         return;
       }
       var u = p.user() || {};
-      stateEl.innerHTML = '已登录：<b>' + esc(u.displayName || u.username || '平台账号') + '</b>' +
+      stateEl.innerHTML = '已登录：<b>' + esc(u.displayName || u.username || 'AgoraIn 账号') + '</b>' +
         (u.region ? ' · 区域 ' + esc(u.region) : '') +
         (p.ai.roleAllowed() ? '' : ' · <span style="color:#96a1ac">默认仅管理员/机构负责人，实际以平台校验为准</span>');
       loginBtn.textContent = '切换账号';
@@ -326,7 +326,7 @@
     ov.querySelector('#api-bal').onclick = function(){
       if(selectedMode === 'platform'){
         var p = platform();
-        if(!p || !p.isLoggedIn()){ say('请先登录平台账号', false); return; }
+        if(!p || !p.isLoggedIn()){ say('请先登录 AgoraIn 账号', false); return; }
         say('正在读取平台额度…');
         p.ai.quota().then(function(q){
           say('平台 AI 额度 ¥ ' + (Number(q && q.balanceYuan) || 0).toFixed(2), true);

@@ -67,6 +67,32 @@
       if(window.EN10 && typeof EN10.toast === 'function') EN10.toast(msg, icon || 'fa-circle-info');
     }catch(e){}
   }
+  function copyText(text){
+    function fallback(){
+      return new Promise(function(resolve, reject){
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        ta.style.top = '0';
+        document.body.appendChild(ta);
+        try{
+          ta.select();
+          var ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          if(ok) resolve(); else reject(new Error('copy failed'));
+        }catch(e){
+          try{ document.body.removeChild(ta); }catch(_e){}
+          reject(e);
+        }
+      });
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      return navigator.clipboard.writeText(text).catch(function(){ return fallback(); });
+    }
+    return fallback();
+  }
   function nowText(){
     var d = new Date();
     function p(n){ return n < 10 ? '0' + n : '' + n; }
@@ -510,7 +536,7 @@
     var nameEl = $('#rl-user-name');
     var avatar = $('#rl-user-avatar');
     var userBtn = $('#rl-user-btn');
-    if(nameEl) nameEl.textContent = u.displayName || u.username || '平台账号';
+    if(nameEl) nameEl.textContent = u.displayName || u.username || 'AgoraIn 账号';
     if(avatar) avatar.textContent = String(u.displayName || u.username || 'A').charAt(0).toUpperCase();
     if(userBtn) userBtn.title = (u.displayName || u.username || '') + (u.loginName ? ' · ' + u.loginName : '');
     var quotaEl = $('#rl-quota-value');
@@ -988,6 +1014,133 @@
       renderHeader();
     });
   }
+  /* ---------------- WebDAV 挂载 ---------------- */
+  function openDavModal(){
+    if(!window.EN10 || typeof EN10.openModal !== 'function'){
+      toast('白板弹窗未加载，无法打开 WebDAV 面板', 'fa-exclamation-triangle');
+      return;
+    }
+    if(!window.EN10Platform || !EN10Platform.drive || !EN10Platform.drive.davCredential){
+      toast('平台模块未加载或版本过旧，无法使用 WebDAV', 'fa-exclamation-triangle');
+      return;
+    }
+    var base = (EN10Platform.config && EN10Platform.config().base) || 'https://agorain.615mc.cn';
+    var davUrl = String(base).replace(/\/+$/, '') + '/api/v4/dav-in/';
+    var cred = null;
+    var overlay = EN10.openModal({
+      title: 'WebDAV 挂载资源库',
+      cls: 'rl-dav-modal',
+      content: '<div class="rl-dav" id="rl-dav-body">' +
+        '<div class="rl-dav-loading"><i class="fas fa-circle-notch fa-spin"></i><span>正在获取 AgoraIn WebDAV 凭据…</span></div>' +
+        '</div>',
+      actions: [{ id:'close', label:'关闭', type:'cancel' }]
+    });
+    var body = overlay.querySelector('#rl-dav-body');
+
+    function renderError(err){
+      if(!body) return;
+      var msg = (err && err.message) || '获取 WebDAV 凭据失败';
+      var hint = '请检查网络后重试。';
+      if(err && err.code === 'platform_region') hint = '主区域账号不能使用资源库，请改用区域账号登录，例如 teacher@school01。';
+      else if(err && err.status === 401) hint = '请先登录 AgoraIn 账号。';
+      else if(err && err.status === 403) hint = '当前 AgoraIn 账号没有资源库管理权限，或平台未开启 WebDAV 收件入口。';
+      else if(err && err.status === 404) hint = '平台可能尚未部署 WebDAV 凭据接口，请确认 AgoraIn 主站已升级。';
+      body.innerHTML =
+        '<div class="rl-dav-error">' +
+          '<div class="rl-dav-error-icon"><i class="fas fa-triangle-exclamation"></i></div>' +
+          '<b>' + esc(msg) + '</b>' +
+          '<span>' + esc(hint) + '</span>' +
+          '<button type="button" class="rl-dav-retry" data-dav-retry="1"><i class="fas fa-rotate"></i> 重试</button>' +
+        '</div>';
+    }
+
+    function renderCred(){
+      if(!body) return;
+      var username = String((cred && cred.username) || '');
+      var password = String((cred && cred.password) || '');
+      if(!username || !password){
+        renderError(new Error('平台未返回 WebDAV 凭据'));
+        return;
+      }
+      body.innerHTML =
+        '<div class="rl-dav-lead">' +
+          '<div class="rl-dav-lead-icon"><i class="fas fa-hard-drive"></i></div>' +
+          '<div><b>把 AgoraIn 资源库挂载为本地磁盘</b>' +
+            '<span>用支持 WebDAV 的文件管理器或客户端连接后，可直接浏览、上传、重命名、移动资源库文件；上传完成后会自动进入资源库。</span></div>' +
+        '</div>' +
+        '<div class="rl-dav-rows">' +
+          '<div class="rl-dav-row">' +
+            '<span class="rl-dav-k">服务器地址</span>' +
+            '<code id="rl-dav-url">' + esc(davUrl) + '</code>' +
+            '<button type="button" class="rl-dav-copy" data-dav-copy="url"><i class="fas fa-copy"></i>复制</button>' +
+          '</div>' +
+          '<div class="rl-dav-row">' +
+            '<span class="rl-dav-k">用户名</span>' +
+            '<code id="rl-dav-user">' + esc(username) + '</code>' +
+            '<button type="button" class="rl-dav-copy" data-dav-copy="user"><i class="fas fa-copy"></i>复制</button>' +
+          '</div>' +
+          '<div class="rl-dav-row">' +
+            '<span class="rl-dav-k">密码</span>' +
+            '<code id="rl-dav-pass">' + esc(password) + '</code>' +
+            '<button type="button" class="rl-dav-copy" data-dav-copy="pass"><i class="fas fa-copy"></i>复制</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="rl-dav-toolbar">' +
+          '<button type="button" class="rl-dav-copyall" data-dav-copy="all"><i class="fas fa-clipboard"></i>复制全部连接信息</button>' +
+          '<span class="rl-dav-auth">认证方式：Basic</span>' +
+        '</div>' +
+        '<div class="rl-dav-notes">' +
+          '<b>使用说明</b>' +
+          '<ul>' +
+            '<li>Windows 推荐 RaiDrive 或 rclone mount；系统自带 WebDAV 单文件约 50MB 限制，大文件容易失败。</li>' +
+            '<li>macOS 访达：菜单栏「前往 → 连接服务器」，输入上面的服务器地址、用户名和密码。</li>' +
+            '<li>密码是 AgoraIn 资源库的 WebDAV 挂载专用密码，不是 AgoraIn 登录密码；请勿分享。</li>' +
+            '<li>也可用「用户名@区域 + AgoraIn 登录密码」连接；挂载盘里的上传 / 移动 / 删除会直接作用到资源库，请谨慎操作。</li>' +
+          '</ul>' +
+        '</div>';
+    }
+
+    function loadCred(){
+      if(!body) return;
+      body.innerHTML = '<div class="rl-dav-loading"><i class="fas fa-circle-notch fa-spin"></i><span>正在获取 AgoraIn WebDAV 凭据…</span></div>';
+      EN10Platform.drive.davCredential().then(function(res){
+        if(!document.body.contains(overlay)) return;
+        cred = res || null;
+        renderCred();
+      }, function(err){
+        if(!document.body.contains(overlay)) return;
+        renderError(err);
+      });
+    }
+
+    overlay.addEventListener('click', function(e){
+      var t = e.target;
+      if(!t || !t.closest) return;
+      if(t.closest('[data-dav-retry]')){ loadCred(); return; }
+      var btn = t.closest('[data-dav-copy]');
+      if(!btn) return;
+      var kind = btn.getAttribute('data-dav-copy');
+      var text = '';
+      var label = 'WebDAV 连接信息';
+      if(kind === 'url'){ text = davUrl; label = '服务器地址'; }
+      else if(kind === 'user'){ text = String((cred && cred.username) || ''); label = '用户名'; }
+      else if(kind === 'pass'){ text = String((cred && cred.password) || ''); label = '密码'; }
+      else if(kind === 'all'){
+        text = 'WebDAV 服务器：' + davUrl + '\n用户名：' + String((cred && cred.username) || '') +
+          '\n密码：' + String((cred && cred.password) || '') + '\n认证方式：Basic';
+        label = '全部连接信息';
+      }
+      if(!text) return;
+      copyText(text).then(function(){
+        toast('已复制' + label, 'fa-copy');
+      }, function(){
+        toast('复制失败，请手动选择文本复制', 'fa-exclamation-triangle');
+      });
+    });
+
+    loadCred();
+  }
+
   function onShellClick(e){
     var t = e.target;
     if(!t || !state.overlay) return;
@@ -1028,6 +1181,10 @@
     if(closest(t, '#rl-ai-pill')){
       refreshQuota();
       toast('已刷新 AI 额度', 'fa-coins');
+      return;
+    }
+    if(closest(t, '#rl-webdav-btn')){
+      openDavModal();
       return;
     }
     if(closest(t, '#rl-search-btn')){
@@ -1155,12 +1312,15 @@
             '<button class="rl-search-btn" id="rl-search-btn">搜索</button>' +
           '</div>' +
           '<div class="rl-head-right">' +
+            '<button class="rl-webdav-pill" id="rl-webdav-btn" title="WebDAV 挂载资源库">' +
+              '<i class="fas fa-hard-drive"></i><span>WebDAV</span>' +
+            '</button>' +
             '<button class="rl-ai-pill" id="rl-ai-pill" title="平台 AI 额度（当前区域）">' +
               '<i class="fas fa-coins"></i><span>AI 额度</span><b id="rl-quota-value">--</b>' +
             '</button>' +
-            '<button class="rl-user" id="rl-user-btn" title="平台账号">' +
+            '<button class="rl-user" id="rl-user-btn" title="AgoraIn 账号">' +
               '<span class="rl-avatar" id="rl-user-avatar">A</span>' +
-              '<span class="rl-user-name" id="rl-user-name">平台账号</span>' +
+              '<span class="rl-user-name" id="rl-user-name">AgoraIn 账号</span>' +
             '</button>' +
             '<button class="rl-icon-btn" id="rl-refresh" title="刷新"><i class="fas fa-rotate"></i></button>' +
             '<button class="rl-icon-btn" id="rl-close" title="关闭资源库"><i class="fas fa-xmark"></i></button>' +
@@ -1239,7 +1399,7 @@
         if(!state.open) return;
         if(!s.loggedIn){
           closeLibrary();
-          toast('平台账号已退出，资源库已关闭', 'fa-right-from-bracket');
+          toast('AgoraIn 账号已退出，资源库已关闭', 'fa-right-from-bracket');
         } else {
           renderHeader();
         }

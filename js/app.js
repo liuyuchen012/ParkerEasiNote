@@ -2392,7 +2392,7 @@ function showAIUnavailable(msg, onReady){
     var p = window.EN10Platform;
     var actions = [];
     if(p){
-        actions.push({ id:'login', label:'登录 / 切换平台账号', type:'cancel', callback:function(o){
+        actions.push({ id:'login', label:'登录 / 切换 AgoraIn 账号', type:'cancel', callback:function(o){
             closeModal(o);
             p.login().then(function(){
                 if(EN10Platform.ai.mode() === 'platform' && EN10Platform.ai.isAvailable() && typeof onReady === 'function') onReady();
@@ -4966,7 +4966,7 @@ function syncPlatformLoginBtn(){
     if(!p) return;
     if(p.isLoggedIn()){
         var u = p.user() || {};
-        loginBtn.title = '平台账号：' + (u.displayName || u.username || '已登录') + '（点击管理）';
+        loginBtn.title = 'AgoraIn 账号：' + (u.displayName || u.username || '已登录') + '（点击管理）';
         loginBtn.innerHTML = '<i class="fas fa-user-circle"></i>';
     } else {
         loginBtn.title = '登录 AgoraIn 平台';

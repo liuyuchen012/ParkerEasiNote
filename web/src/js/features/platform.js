@@ -180,7 +180,7 @@
 
   /* ---------------- 当前用户 ---------------- */
   function refreshMe(){
-    if(!authToken()) return Promise.reject(makeError('请先登录平台账号', 'login_required'));
+    if(!authToken()) return Promise.reject(makeError('请先登录 AgoraIn 账号', 'login_required'));
     if(mePromise) return mePromise;
     mePromise = api('/api/v4/auth/me', { cache: 'no-store' }).then(function(me){
       setUser(me);
@@ -365,7 +365,7 @@
     }
     clearAuth();
     if(window.EN10 && EN10.toast){
-      try{ EN10.toast('已退出平台账号', 'fa-right-from-bracket'); }catch(e){}
+      try{ EN10.toast('已退出 AgoraIn 账号', 'fa-right-from-bracket'); }catch(e){}
     }
   }
 
@@ -379,6 +379,10 @@
   }
   function driveFolders(){
     return api('/api/v4/drive/folders');
+  }
+  function driveDavCredential(){
+    // 返回 { username: "用户名@区域", password: "WebDAV 挂载专用短密码" }
+    return api('/api/v4/drive/dav-credential', { method: 'POST', auth: true });
   }
   function fileName(item){
     var name = String((item && item.name) || '未命名文件').trim() || '未命名文件';
@@ -431,7 +435,7 @@
     return parse(read(KEYS.dsh));
   }
   function ensureDsh(force){
-    if(!authToken()) return Promise.reject(makeError('请先登录平台账号', 'login_required'));
+    if(!authToken()) return Promise.reject(makeError('请先登录 AgoraIn 账号', 'login_required'));
     if(dshPromise && !force) return dshPromise;
     var cached = dshRead();
     if(!force && cached && cached.token && cached.expiresAt &&
@@ -476,7 +480,7 @@
   }
   function aiChat(messages, opts){
     opts = opts || {};
-    if(!authToken()) return Promise.reject(makeError('请先登录平台账号', 'login_required'));
+    if(!authToken()) return Promise.reject(makeError('请先登录 AgoraIn 账号', 'login_required'));
     // 平台 AI 的角色限制由平台服务端（/api/v4/dsh/session）裁决；
     // 这里不再写死 admin/owner，方便平台后续把 AI 助手开放给更多角色。
     function send(dsh, retried){
@@ -532,7 +536,7 @@
         '<div class="pf-account">' +
           '<div class="pf-account-head">' +
             '<div class="pf-account-avatar">' + esc(String(u.displayName || u.username || 'A').charAt(0).toUpperCase()) + '</div>' +
-            '<div class="pf-account-id"><b>' + esc(u.displayName || u.username || '平台账号') + '</b>' +
+            '<div class="pf-account-id"><b>' + esc(u.displayName || u.username || 'AgoraIn 账号') + '</b>' +
               '<span>' + esc(u.loginName || u.username || '') + (u.region ? ' · 区域 ' + esc(u.region) : '') + '</span></div>' +
             '<span class="pf-account-role">' + esc(u.roleName || roles) + '</span>' +
           '</div>' +
@@ -541,7 +545,7 @@
             '<div><span>账号</span><b>' + esc(u.username || '') + '</b></div>' +
             '<div><span>区域</span><b>' + esc(u.region || '') + (u.isManager ? '（主区域）' : '') + '</b></div>' +
             '<div><span>平台 AI</span><b class="' + (roleAllowed() ? 'pf-ok' : 'pf-warn') + '">' +
-              (roleAllowed() ? '默认角色可使用' : '由平台账号权限校验') + '</b></div>' +
+              (roleAllowed() ? '默认角色可使用' : '由 AgoraIn 账号权限校验') + '</b></div>' +
           '</div>' +
           '<div class="pf-account-quota" id="pf-account-quota"><i class="fas fa-coins"></i> AI 额度 <b>查询中…</b></div>' +
           '<div class="pf-account-hint">登录令牌保存在本机浏览器；退出登录不会影响平台主站。</div>' +
@@ -549,7 +553,7 @@
       var ov = null;
       if(window.EN10 && typeof EN10.openModal === 'function'){
         ov = EN10.openModal({
-          title: '平台账号',
+          title: 'AgoraIn 账号',
           cls: 'pf-account-modal',
           content: content,
           actions: [
@@ -561,7 +565,7 @@
           ]
         });
       } else {
-        alert((u.displayName || u.username || '平台账号') + '\n' + (u.loginName || ''));
+        alert((u.displayName || u.username || 'AgoraIn 账号') + '\n' + (u.loginName || ''));
         return u;
       }
       if(ov){
@@ -608,7 +612,8 @@
     fetchBlob: fetchBlob,
     drive: {
       items: driveItems,
-      folders: driveFolders
+      folders: driveFolders,
+      davCredential: driveDavCredential
     },
     files: {
       fileName: fileName,
