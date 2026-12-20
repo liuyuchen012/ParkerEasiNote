@@ -128,7 +128,7 @@ html.rl-open .modal-overlay{ z-index: 9600; }
 }
 .rl-brand:hover{ background: #f4f8f5; }
 .rl-brand img{
-  width: 34px; height: 34px; border-radius: 9px; object-fit: contain; background: #101513; padding: 4px;
+  width: 34px; height: 34px; border-radius: 9px; object-fit: contain; background: #fff; padding: 4px;
 }
 .rl-brand-text{ display: flex; flex-direction: column; align-items: flex-start; line-height: 1.12; }
 .rl-brand-text b{ font-size: 15px; color: #121815; letter-spacing: .1px; }
