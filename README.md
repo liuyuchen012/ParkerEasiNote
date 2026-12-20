@@ -200,13 +200,23 @@ server {
 
 #### GitHub Pages（自定义域名）
 
-Pages 发布复用仓库原版的 [`sync-web.yml`](.github/workflows/sync-web.yml)：推送到 `main` 或手动触发后，先把根目录源码同步进 `web/src`，再由其原 `deploy` 作业把 `web/` 目录发布到 GitHub Pages。版本号仍沿用根目录 `version.json`（同步到 `web/src/version.json`）；原有的 `build.yml` 与 `build-*.yml` 版本构建脚本保持原样。
+Pages 发布复用仓库原版的 [`sync-web.yml`](.github/workflows/sync-web.yml)：推送到 `main` 或手动触发后，先把根目录源码同步进 `web/src`，再由其原 `deploy` 作业把 `web/` 目录发布到 GitHub Pages。版本号仍沿用根目录 `version.json`（同步到 `web/src/version.json`）。原版版本构建 workflow 只在 `test` 分支触发，本仓库已补 `test` 分支并适配 `build.yml`，详见下文「版本构建（test 分支）」。
 
 - `web/CNAME` 已写入 `blackboard.615mc.cn`，`web/.nojekyll` 已添加；两者都会随 `web/` 一起发布；
 - 同步提交改用仓库自带 `GITHUB_TOKEN`，因此不需要原仓库的 `PR_BOT_APP_ID` / `PR_BOT_PRIVATE_KEY`；`deploy` 作业仍是原版；
 - DNS 添加一条 CNAME：`blackboard` → `liuyuchen012.github.io`；
 - 首次使用：仓库 **Settings → Pages → Build and deployment** 把 **Source** 选为 **GitHub Actions**，并在 **Custom domain** 填 `blackboard.615mc.cn`；
 - 如果仓库是从上游 fork 而来、**Actions** 默认未启用，需要先在 **Actions** 页面启用工作流，否则不会自动构建。
+
+#### 版本构建（test 分支）
+
+原版 `build-*.yml` 只在 `test` 分支触发，用于把 `web/` 多文件应用打成 exe / apk / ipa / dmg / 单文件 html。本仓库已补齐 `test` 分支：
+
+- `test` 的 `web/` 是可直接打包的多文件应用（与根目录源码同步），`web/version.json` 为当前版本；
+- 原版 `desktop-build` / `mobile-build` / `verify-build` / `tools` 打包源码保留在 `test`；
+- 推送 `test` 会自动触发 5 个 `build-*.yml`，产物在对应 run 的 **Artifacts**；
+- `build.yml` 是统一编排入口：已去掉原仓库的 PR_BOT 应用密钥依赖，改用仓库自带 `GITHUB_TOKEN`（需要 `actions: write`）；在 Actions 手动运行并选择 `platform` 即可；
+- `main` 只负责 GitHub Pages，`test` 只负责版本打包，推 `test` 不会覆盖 Pages。
 
 ### 第一次打开建议做四件事
 
