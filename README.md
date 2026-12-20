@@ -53,7 +53,7 @@ ParkerEasiNote10（原名「快捷白板10」）是一个**离线优先的课堂
 
 ### 非目标
 
-它**默认**不是云文档、不是协作白板、不是账号体系。不登录也能离线上课，白板数据仍然在本机浏览器里；只有主动登录 AgoraIn 平台后，才会接入平台资源库与平台 AI 额度（账号走 `auth.615mc.cn` 聚合登录，不内嵌服务端）。
+它**默认**不是云文档、不是协作白板、不是账号体系。不登录也能离线上课，白板数据仍然在本机浏览器里；只有主动登录 AgoraIn 平台后，才会接入平台资源库与平台 AI 额度（账号走 AgoraIn 统一登录 `agorain.615mc.cn/sso/login`，后端为 `auth.615mc.cn` 聚合登录，不内嵌服务端）。
 
 ### 特性一览
 
@@ -65,7 +65,7 @@ ParkerEasiNote10（原名「快捷白板10」）是一个**离线优先的课堂
 | 代码量 | 约 15,800 行（其中内核 `js/app.js` 约 7,500 行） |
 | 存储 | 板书存档走 IndexedDB（自动保存最近 100 条），设置与单板快照走 `localStorage` |
 | 网络 | 默认零请求；仅「检查更新」「AI」「平台资源库」「物理/化学实验外链」会联网，且都可不用 |
-| 平台接入（可选） | 通过 `auth.615mc.cn` 聚合登录，接入 AgoraIn 资源库与平台 AI 额度；不登录不影响离线功能 |
+| 平台接入（可选） | 通过 AgoraIn 统一登录（`agorain.615mc.cn/sso/login`，后端 `auth.615mc.cn` 聚合登录）接入资源库与平台 AI 额度；不登录不影响离线功能 |
 | 适配 | 桌面 / 触屏一体机 / 平板；手机窄屏不重排画板，底栏切紧凑图标模式，并按提示调「界面缩放」（见[已知限制](#九已知限制)） |
 
 ### 最近更新（10.4.0）
@@ -73,7 +73,8 @@ ParkerEasiNote10（原名「快捷白板10」）是一个**离线优先的课堂
 这一版接入 AgoraIn 平台，白板第一次有了「资源库」与「平台 AI 额度」。
 
 - **启动页新增资源库入口**：新建板书 / 打开课件 / 打开文档 / 视频展台 / **资源库** 五张卡；登录按钮显示平台账号，点击可管理账号或退出。左侧菜单也加了「平台资源库」，开启「启动时默认新建板书」时仍能进入。
-- **登录走生产聚合登录**：直接用 `auth.615mc.cn` 统一登录页（iframe + `postMessage` 取回平台 JWT），不内嵌服务端、不另建账号；令牌只保存在本机浏览器。主站 API 固定指向 `https://agorain.615mc.cn`，可在 `js/config.js` 的 `platform` 段修改。
+- **登录走生产聚合登录**：默认用 AgoraIn 统一登录的主站入口 `https://agorain.615mc.cn/sso/login?embed=1`（iframe + `postMessage` 取回平台 JWT），后台仍是 `auth.615mc.cn` 聚合登录服务；不内嵌服务端、不另建账号，令牌只保存在本机浏览器。平台来源校验只放行主站来源，直连 `auth.615mc.cn` 会报「来源校验失败」，所以默认走主站 `/sso` 路径；如要直连，需要平台侧把 `auth.615mc.cn` 加入允许来源。主站 API 固定指向 `https://agorain.615mc.cn`，可在 `js/config.js` 的 `platform` 段修改。
+- **品牌标识**：启动页、关于页、资源库、登录弹窗和浏览器 favicon 统一使用新的 `assets/img/favicon.svg`（首帧即可显示，保留波浪 / 对勾动效；`logo.png` / `logo-pn.png` 同步换成新版作为 PNG 兜底）。
 - **资源库页面**：接入 AgoraIn 最新网盘式资源库（`/api/v4/drive`），支持文件夹树、面包屑、全局搜索、资源类型 / 学科筛选、最近更新 / 名称 / 大小排序、卡片 / 列表视图、图片与 PDF / Office 首屏缩略图，以及 AI 额度显示。
 - **导入画布**：图片直接插入白板；PDF 按页追加到画布；Word / Excel / PPT 由平台服务端转成 PDF 后按页导入，原有板书页保留。
 - **打开 PPT 播放**：资源详情里点「打开播放」，下载原始 `.pptx` 后走白板原有的 PPT 播放器（圈画、音频视频、板中板照旧）。
@@ -336,7 +337,7 @@ Pages 发布复用仓库原版的 [`sync-web.yml`](.github/workflows/sync-web.ym
 | 资源库 | 登录后打开 AgoraIn 平台资源库；未登录会先拉起聚合登录 |
 | 最近板书 | 卡片网格，缩略图 + 名称 + 时间 / 大小，点卡片即载入 |
 
-没有记录时网格显示「无最近板书文件」。右上角是**登录**：未登录时打开 `auth.615mc.cn` 统一登录，已登录时显示账号名，点击可查看账号 / AI 额度或退出。想让以后跳过这一页，设置里打开「启动时默认新建板书」；此时仍可从左侧菜单 → **平台资源库** 进入资源库。
+没有记录时网格显示「无最近板书文件」。右上角是**登录**：未登录时打开 AgoraIn 统一登录（主站 `/sso/login`，后端为 `auth.615mc.cn` 聚合登录），已登录时显示账号名，点击可查看账号 / AI 额度或退出。想让以后跳过这一页，设置里打开「启动时默认新建板书」；此时仍可从左侧菜单 → **平台资源库** 进入资源库。
 
 启动页有三套版式，按屏幕尺寸自动切：
 
@@ -839,8 +840,9 @@ ParkerEasiNote10/
 ├── LICENSE
 ├── version.json               版本与更新说明
 ├── assets/
-│   ├── img/logo.png           主标识
-│   ├── img/logo-pn.png        启动页 PN 方形标识
+│   ├── img/favicon.svg        品牌标识（矢量，含动效；favicon / 启动页 / 关于页 / 登录）
+│   ├── img/logo.png           品牌标识 PNG 兜底
+│   ├── img/logo-pn.png        兼容旧引用的同款 PNG
 │   ├── avatars/               关于页团队头像
 │   ├── fonts/PatrickHand.ttf  四线三格手写体
 │   └── piano/                 88 键钢琴采样（A0–C8，缺省走合成音色）
@@ -1017,7 +1019,7 @@ ParkerEasiNote10/
 | `website / github / repo / qq` | 关于页链接、更新检查仓库、交流群 |
 | `team[]` | 关于页成员（`name / role / avatar`），顺序即展示顺序；10 人排两排五列，手机竖屏自动 2 列 5 排 |
 | `ai.base / model` | 自定义 AI 默认接口，用户可在设置里覆盖 |
-| `platform.enabled / base / ssoUrl` | AgoraIn 平台接入开关、主站 API 基址（生产 `https://agorain.615mc.cn`）、聚合登录页（生产 `https://auth.615mc.cn/login?embed=1`） |
+| `platform.enabled / base / ssoUrl` | AgoraIn 平台接入开关、主站 API 基址（生产 `https://agorain.615mc.cn`）、统一登录页（生产 `https://agorain.615mc.cn/sso/login?embed=1`，后端为 `auth.615mc.cn` 聚合登录；直连 auth 域名会被来源校验拒绝） |
 
 ### 7.6 版本与更新
 
@@ -1042,7 +1044,7 @@ ParkerEasiNote10/
 
 ### 换品牌
 
-1. 替换 `assets/img/logo.png`（顶栏 / 关于页）与 `assets/img/logo-pn.png`（启动页方形标识），以及 `assets/avatars/*`；
+1. 替换 `assets/img/favicon.svg`（启动页 / 关于页 / 资源库 / 登录弹窗 / favicon）、`assets/img/logo.png` 与 `logo-pn.png`（PNG 兜底 / 旧引用），以及 `assets/avatars/*`；
 2. 改 `js/config.js` 的 `name / cnName / slogan / website / repo`；
 3. 改 `index.html` 的 `<title>` 与 `theme-color`；
 4. 改 `css/tokens.css` 的 `--brand-*` 与 `--board`（板面底色）。

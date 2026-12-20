@@ -5,7 +5,7 @@
 /* 资源库打开时，把通用弹窗抬到资源库之上，避免账号弹窗被遮挡 */
 html.rl-open .modal-overlay{ z-index: 9600; }
 
-/* ---------------- 聚合登录（auth.615mc.cn iframe） ---------------- */
+/* ---------------- 聚合登录（主站 /sso/login iframe，后端 auth.615mc.cn） ---------------- */
 .pf-sso-overlay{
   position: fixed; inset: 0; z-index: 9800;
   background: rgba(8,16,12,.62);
@@ -24,9 +24,9 @@ html.rl-open .modal-overlay{ z-index: 9600; }
   padding: 13px 18px; border-bottom: 1px solid #edf1ef;
 }
 .pf-sso-brand{ display: flex; align-items: center; gap: 10px; }
-.pf-sso-mark{
-  width: 34px; height: 34px; border-radius: 10px; background: #2DC360; color: #fff;
-  display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px;
+.pf-sso-logo{
+  width: 34px; height: 34px; border-radius: 50%; object-fit: contain; flex: 0 0 34px;
+  display: block;
 }
 .pf-sso-brand b{ display: block; font-size: 14.5px; color: #17201c; line-height: 1.2; }
 .pf-sso-brand span{ display: block; font-size: 11px; color: #94a19a; margin-top: 2px; }
@@ -128,7 +128,7 @@ html.rl-open .modal-overlay{ z-index: 9600; }
 }
 .rl-brand:hover{ background: #f4f8f5; }
 .rl-brand img{
-  width: 34px; height: 34px; border-radius: 9px; object-fit: contain; background: #101513; padding: 4px;
+  width: 34px; height: 34px; border-radius: 50%; object-fit: contain; background: transparent; padding: 0;
 }
 .rl-brand-text{ display: flex; flex-direction: column; align-items: flex-start; line-height: 1.12; }
 .rl-brand-text b{ font-size: 15px; color: #121815; letter-spacing: .1px; }

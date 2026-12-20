@@ -1,6 +1,7 @@
 /* ============================================================
    AgoraIn 平台接入
-   · auth.615mc.cn 聚合登录（iframe + postMessage 取回平台 JWT）
+   · 统一登录：默认走主站 /sso/login（后端即 auth.615mc.cn 聚合登录服务）
+     用 iframe + postMessage 取回平台 JWT；平台来源校验只放行主站来源
    · agorain.615mc.cn 资源库（/api/v4/drive）与平台 AI 额度
    · 令牌只保存在本机浏览器；不内嵌任何服务端
    ============================================================ */
@@ -9,7 +10,7 @@
 
   var CFG = (window.EN10_CONFIG && window.EN10_CONFIG.platform) || {};
   var DEFAULT_BASE = String(CFG.base || 'https://agorain.615mc.cn').replace(/\/+$/, '');
-  var DEFAULT_SSO = String(CFG.ssoUrl || 'https://auth.615mc.cn/login?embed=1');
+  var DEFAULT_SSO = String(CFG.ssoUrl || 'https://agorain.615mc.cn/sso/login?embed=1');
   var KEYS = {
     token: 'easi_platform_token',
     user: 'easi_platform_user',
@@ -199,7 +200,7 @@
     return mePromise;
   }
 
-  /* ---------------- 聚合登录（auth.615mc.cn iframe） ---------------- */
+  /* ---------------- 聚合登录（主站 /sso/login iframe，后端 auth.615mc.cn） ---------------- */
   function allowedMessageOrigins(){
     var out = [];
     function add(u){
@@ -229,7 +230,7 @@
         '<div class="pf-sso-card">' +
           '<div class="pf-sso-head">' +
             '<div class="pf-sso-brand">' +
-              '<span class="pf-sso-mark">A</span>' +
+              '<img class="pf-sso-logo" src="assets/img/favicon.svg" alt="AgoraIn">' +
               '<div><b>登录 AgoraIn</b><span>统一账号 · 资源库 / AI 额度</span></div>' +
             '</div>' +
             '<button class="pf-sso-close" id="pf-sso-close" title="关闭"><i class="fas fa-times"></i></button>' +

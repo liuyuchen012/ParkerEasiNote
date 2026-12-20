@@ -556,9 +556,9 @@
 
 /* 图标与名称同一水平线：tag 已从文字块里挪出来，align-items:center 才真的是“居中于名称” */
 .about-logo-row{display:flex;align-items:center;gap:12px;margin-bottom:6px}
-/* 图标是透明底黑卡片，直接放在深色极光背景上会糊成一团黑影，垫一层白底更像 App 图标 */
-.about-logo{width:44px;height:44px;object-fit:contain;flex:0 0 44px;padding:3px;box-sizing:border-box;
-  background:#fff;border-radius:9px;filter:drop-shadow(0 8px 20px rgba(45,195,96,.3))}
+/* 新版品牌标识自带圆形渐变底，深色极光背景上直接显示即可 */
+.about-logo{width:44px;height:44px;object-fit:contain;flex:0 0 44px;padding:0;box-sizing:border-box;
+  background:transparent;border-radius:50%;filter:drop-shadow(0 8px 20px rgba(59,130,246,.32))}
 .about-name{font-size:26px;font-weight:900;color:#fff;letter-spacing:-.4px;line-height:1}
 .about-name span{color:var(--brand-300)}
 .about-tag{margin:0 0 9px;font-size:11px;color:rgba(255,255,255,.45);letter-spacing:2px}

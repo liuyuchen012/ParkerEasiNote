@@ -1115,7 +1115,7 @@
       '<div class="rl-shell">' +
         '<header class="rl-header">' +
           '<button class="rl-brand" id="rl-brand" title="回到全部文件">' +
-            '<img src="assets/img/logo-pn.png" alt="">' +
+            '<img src="assets/img/favicon.svg" alt="">' +
             '<div class="rl-brand-text"><b>ParkerEasiNote</b><span>资源库</span></div>' +
           '</button>' +
           '<div class="rl-search">' +

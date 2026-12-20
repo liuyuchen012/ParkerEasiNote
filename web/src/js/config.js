@@ -40,10 +40,12 @@ window.EN10_CONFIG = {
     chatPath: '/chat/completions'
   },
 
-  /* AgoraIn 平台接入：生产主站 + 统一登录（auth.615mc.cn 聚合登录） */
+  /* AgoraIn 平台接入：生产主站 + 统一登录
+     主站 /sso/login 背后就是 auth.615mc.cn 聚合登录服务；平台来源校验只放行主站来源，
+     直连 auth.615mc.cn 登录会报「来源校验失败」，所以这里默认填主站路径。 */
   platform: {
     enabled: true,
     base: 'https://agorain.615mc.cn',
-    ssoUrl: 'https://auth.615mc.cn/login?embed=1'
+    ssoUrl: 'https://agorain.615mc.cn/sso/login?embed=1'
   }
 };
