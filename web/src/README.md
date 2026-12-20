@@ -49,11 +49,11 @@ ParkerEasiNote10（原名「快捷白板10」）是一个**离线优先的课堂
 - **备**：自己排课件页、加图形文字图片、打包成 `.pnbx`，下次直接放映；
 - **补**：计时、板中板、随机点名、视频展台，以及汉字 / 拼音 / 古诗 / 几何 / 函数 / 公式 / 化学 / 3D 星球 / 思维导图 / 钢琴等学科与创作工具；
 - **总结**（可选）：接一个大模型接口，把整页板书截图丢进去做总结，或圈一块直接提问；登录 AgoraIn 平台后也可以直接用平台 AI 额度，不必自己申请 Key。
-- **取**（可选）：登录 AgoraIn 平台后，可以在启动页或左侧菜单打开平台资源库，搜索 / 浏览文件夹，把图片、PDF、Word、Excel、PPT 导入画布，或者直接打开 PPTX 播放。
+- **取**（可选）：登录 AgoraIn 平台后，或连接一个外部 WebDAV 服务，可以在启动页或左侧菜单打开资源库，搜索 / 浏览文件夹，上传 / 删除文件，把图片、PDF、Word、Excel、PPT 导入画布，或者直接打开 PPTX 播放。
 
 ### 非目标
 
-它**默认**不是云文档、不是协作白板、不是账号体系。不登录也能离线上课，白板数据仍然在本机浏览器里；只有主动登录 AgoraIn 平台后，才会接入平台资源库与平台 AI 额度（账号走 AgoraIn 统一登录 `agorain.615mc.cn/sso/login`，后端为 `auth.615mc.cn` 聚合登录，不内嵌服务端）。
+它**默认**不是云文档、不是协作白板、不是账号体系。不登录也能离线上课，白板数据仍然在本机浏览器里；不登录 AgoraIn 也可以连接自己的 WebDAV 资源库，登录 AgoraIn 平台后则额外接入平台资源库与平台 AI 额度（账号走 AgoraIn 统一登录 `agorain.615mc.cn/sso/login`，后端为 `auth.615mc.cn` 聚合登录，不内嵌服务端）。
 
 ### 特性一览
 
@@ -64,20 +64,23 @@ ParkerEasiNote10（原名「快捷白板10」）是一个**离线优先的课堂
 | 构建 | 无。改完文件刷新即生效 |
 | 代码量 | 约 15,800 行（其中内核 `js/app.js` 约 7,500 行） |
 | 存储 | 板书存档走 IndexedDB（自动保存最近 100 条），设置与单板快照走 `localStorage` |
-| 网络 | 默认零请求；仅「检查更新」「AI」「平台资源库」「物理/化学实验外链」会联网，且都可不用 |
-| 平台接入（可选） | 通过 AgoraIn 统一登录（`agorain.615mc.cn/sso/login`，后端 `auth.615mc.cn` 聚合登录）接入资源库与平台 AI 额度；不登录不影响离线功能 |
-| WebDAV 挂载 | 资源库顶栏「WebDAV」入口可获取 `/api/v4/dav-in/` 地址与专用凭据，用 RaiDrive / rclone / 访达把 AgoraIn 资源库挂为本地磁盘 |
+| 网络 | 默认零请求；仅「检查更新」「AI」「资源库（AgoraIn / WebDAV）」「物理/化学实验外链」会联网，且都可不用 |
+| 平台接入（可选） | 通过 AgoraIn 统一登录（`agorain.615mc.cn/sso/login`，后端 `auth.615mc.cn` 聚合登录）接入平台资源库与平台 AI 额度；不登录不影响离线功能 |
+| 资源库连接 | 支持 AgoraIn 资源库与任意外部 WebDAV 资源库（NAS / Nextcloud / Alist 等），顶栏「连接」可切换；两种资源库都支持上传 / 删除文件 |
+| AgoraIn 本地挂载 | AgoraIn 连接卡片内可获取 `/api/v4/dav-in/` 地址与专用凭据，用 RaiDrive / rclone / 访达把 AgoraIn 资源库挂为本地磁盘 |
 | 适配 | 桌面 / 触屏一体机 / 平板；手机窄屏不重排画板，底栏切紧凑图标模式，并按提示调「界面缩放」（见[已知限制](#九已知限制)） |
 
 ### 最近更新（10.4.0）
 
-这一版接入 AgoraIn 平台，白板第一次有了「资源库」与「平台 AI 额度」。
+这一版接入 AgoraIn 平台，白板第一次有了「资源库」（支持 AgoraIn 与外部 WebDAV 两种连接）与「平台 AI 额度」。
 
 - **启动页新增资源库入口**：新建板书 / 打开课件 / 打开文档 / 视频展台 / **资源库** 五张卡；登录按钮显示 AgoraIn 账号，点击可管理账号或退出。左侧菜单也加了「平台资源库」，开启「启动时默认新建板书」时仍能进入。
 - **登录走生产聚合登录**：默认用 AgoraIn 统一登录的主站入口 `https://agorain.615mc.cn/sso/login?embed=1`（iframe + `postMessage` 取回平台 JWT），后台仍是 `auth.615mc.cn` 聚合登录服务；不内嵌服务端、不另建账号，令牌只保存在本机浏览器。平台来源校验只放行主站来源，直连 `auth.615mc.cn` 会报「来源校验失败」，所以默认走主站 `/sso` 路径；如要直连，需要平台侧把 `auth.615mc.cn` 加入允许来源。主站 API 固定指向 `https://agorain.615mc.cn`，可在 `js/config.js` 的 `platform` 段修改。
 - **品牌标识**：启动页、关于页、资源库、登录弹窗和浏览器 favicon 统一使用新的 `assets/img/favicon.svg`（首帧即可显示，保留波浪 / 对勾动效；`logo.png` / `logo-pn.png` 同步换成新版作为 PNG 兜底）。
 - **资源库页面**：接入 AgoraIn 最新网盘式资源库（`/api/v4/drive`），支持文件夹树、面包屑、全局搜索、资源类型 / 学科筛选、最近更新 / 名称 / 大小排序、卡片 / 列表视图、图片与 PDF / Office 首屏缩略图，以及 AI 额度显示。
-- **WebDAV 挂载**：资源库顶栏新增 WebDAV 入口，向 `/api/v4/drive/dav-credential` 获取挂载地址、用户名和专用密码；可用 RaiDrive / rclone / 访达把 AgoraIn 资源库挂为本地磁盘，上传即进入资源库。
+- **多资源库连接**：顶栏「连接」可在 AgoraIn 资源库与外部 WebDAV 资源库之间切换；外部 WebDAV 支持 NAS / Nextcloud / Alist 等标准 WebDAV 服务。未登录 AgoraIn 也可以直接使用已保存的 WebDAV 资源库；目标服务需要允许 CORS（PROPFIND / GET / PUT / DELETE 及 Authorization、Depth 头）。
+- **上传与删除**：AgoraIn 与 WebDAV 资源库都支持上传文件到当前文件夹、删除文件 / 文件夹（删除不可恢复）；AgoraIn 上传走 `/api/v4/resources/content` 流式接口，删除走 `/api/v4/drive/items/{id}`。
+- **AgoraIn 资源库挂载**：AgoraIn 连接卡片内保留把平台资源库挂载为本地盘的入口，向 `/api/v4/drive/dav-credential` 获取挂载地址、用户名和专用密码；可用 RaiDrive / rclone / 访达挂载。
 - **导入画布**：图片直接插入白板；PDF 按页追加到画布；Word / Excel / PPT 由平台服务端转成 PDF 后按页导入，原有板书页保留。
 - **打开 PPT 播放**：资源详情里点「打开播放」，下载原始 `.pptx` 后走白板原有的 PPT 播放器（圈画、音频视频、板中板照旧）。
 - **平台 AI 额度**：登录后可在「设置 → AI 接口」选择「平台 AI 额度」，通过平台 OpenAI 兼容模型代理（`/api/v4/dsh/model/v1`）调用，由平台按当前区域额度结算；AI 总结与「问 AI」都自动识别当前模式，自定义 API Key 仍可继续使用。平台 AI 的可用角色由平台服务端校验（当前默认仅管理员 / 机构负责人）；其他角色仍可配置自己的 Key，或在平台开放权限后手动切换到平台 AI。
@@ -336,7 +339,7 @@ Pages 发布复用仓库原版的 [`sync-web.yml`](.github/workflows/sync-web.ym
 | 打开课件 | 选 `.pptx` / `.pnbx` |
 | 打开文档 | 选 `.docx` / `.pdf` / 图片 / `.txt` / `.md` |
 | 视频展台 | 直接进摄像头画面 |
-| 资源库 | 登录后打开 AgoraIn 平台资源库；未登录会先拉起聚合登录 |
+| 资源库 | 打开资源库连接面板：可登录 AgoraIn 使用平台资源库，或直接连接外部 WebDAV 资源库；连接过会自动进入上次的资源库 |
 | 最近板书 | 卡片网格，缩略图 + 名称 + 时间 / 大小，点卡片即载入 |
 
 没有记录时网格显示「无最近板书文件」。右上角是**登录**：未登录时打开 AgoraIn 统一登录（主站 `/sso/login`，后端为 `auth.615mc.cn` 聚合登录），已登录时显示账号名，点击可查看账号 / AI 额度或退出。想让以后跳过这一页，设置里打开「启动时默认新建板书」；此时仍可从左侧菜单 → **平台资源库** 进入资源库。
@@ -881,7 +884,7 @@ ParkerEasiNote10/
 │       ├── tts.js             本地朗读引擎
 │       ├── video-stage.js     视频展台（手势 / 冻结 / 拍照入新页 / 多摄像头选择）
 │       ├── platform.js        AgoraIn 聚合登录 / 资源库 API / 平台 AI 额度
-│       ├── resource-library.js 资源库页面（浏览 / 搜索 / 导入画布 / 打开 PPT / WebDAV 挂载）
+│       ├── resource-library.js 资源库页面（AgoraIn / WebDAV 连接、上传删除、浏览 / 搜索 / 导入画布 / 打开 PPT）
 │       ├── ai-cfg.js          AI 接口配置与余额（平台 / 自定义双模式）
 │       ├── about.js           关于页
 │       ├── update.js          静默更新检查

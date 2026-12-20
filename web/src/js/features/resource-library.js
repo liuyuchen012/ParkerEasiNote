@@ -14,6 +14,10 @@
     overlay: null,
     open: false,
     gen: 0,
+    /* 资源库连接：agorain = 平台资源库；webdav = 用户自己的 WebDAV 服务器 */
+    source: '',
+    dav: null,
+    connOverlay: null,
     items: [],
     folders: [],
     /* 整个会话里见过的文件夹。生产资源库的 folders 接口偶尔返回空，
@@ -53,6 +57,332 @@
   var OFFICE_CONVERT_EXTS = ['pdf','doc','docx','ppt','pptx','xls','xlsx','rtf','odt','ods','odp'];
   var VIDEO_EXTS = ['mp4','mov','avi','mkv','webm','m4v','flv'];
   var PACKAGE_EXTS = ['pnbx','course','zip'];
+
+  /* ---------------- 资源库连接（AgoraIn / WebDAV） ---------------- */
+  var LS_SOURCE = 'easi_rl_source';
+  var LS_DAV = 'easi_webdav_conn';
+
+  function lsRead(key){ try{ return localStorage.getItem(key); }catch(e){ return null; } }
+  function lsWrite(key, val){ try{ localStorage.setItem(key, val); }catch(e){} }
+  function lsRemove(key){ try{ localStorage.removeItem(key); }catch(e){} }
+  function readLastSource(){
+    var s = lsRead(LS_SOURCE);
+    return s === 'webdav' ? 'webdav' : (s === 'agorain' ? 'agorain' : '');
+  }
+  function writeLastSource(s){
+    if(s === 'agorain' || s === 'webdav') lsWrite(LS_SOURCE, s);
+  }
+  function readDavConfig(){
+    var raw = lsRead(LS_DAV);
+    if(!raw) return null;
+    try{
+      var o = JSON.parse(raw);
+      if(!o || !o.url) return null;
+      return { url: String(o.url), username: String(o.username || ''), password: String(o.password || '') };
+    }catch(e){ return null; }
+  }
+  function writeDavConfig(cfg){
+    if(!cfg || !cfg.url){ lsRemove(LS_DAV); return; }
+    lsWrite(LS_DAV, JSON.stringify({
+      url: String(cfg.url),
+      username: String(cfg.username || ''),
+      password: String(cfg.password || '')
+    }));
+  }
+  function resolveInitialSource(){
+    var dav = readDavConfig();
+    var logged = !!(window.EN10Platform && EN10Platform.isLoggedIn && EN10Platform.isLoggedIn());
+    var last = readLastSource();
+    if(last === 'webdav' && dav) return { source: 'webdav', dav: dav };
+    if(logged) return { source: 'agorain', dav: dav };
+    if(dav) return { source: 'webdav', dav: dav };
+    return { source: '', dav: dav };
+  }
+  function sourceLabel(s){
+    s = s || state.source;
+    return s === 'webdav' ? 'WebDAV' : (s === 'agorain' ? 'AgoraIn' : '连接资源库');
+  }
+  function isDavSource(){ return state.source === 'webdav'; }
+  function isAgoraSource(){ return state.source === 'agorain'; }
+
+  function davBase(cfg){
+    var url = String((cfg && cfg.url) || '').trim();
+    if(!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    try{
+      var u = new URL(url);
+      u.hash = '';
+      u.search = '';
+      var p = u.pathname || '/';
+      if(p.charAt(p.length - 1) !== '/') p += '/';
+      u.pathname = p;
+      return u.href;
+    }catch(e){
+      if(url.charAt(url.length - 1) !== '/') url += '/';
+      return url;
+    }
+  }
+  function davAuthHeader(cfg){
+    var user = String((cfg && cfg.username) || '');
+    var pass = String((cfg && cfg.password) || '');
+    if(!user && !pass) return '';
+    var raw = user + ':' + pass;
+    var binary = '';
+    try{
+      var bytes = new TextEncoder().encode(raw);
+      for(var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    }catch(e){
+      binary = unescape(encodeURIComponent(raw));
+    }
+    return 'Basic ' + btoa(binary);
+  }
+  function davUrlFor(cfg, relPath, isFolder){
+    var base = davBase(cfg);
+    var segs = String(relPath || '').split('/').filter(function(s){ return s.length > 0; }).map(encodeURIComponent);
+    var url = base + segs.join('/');
+    if(segs.length && isFolder) url += '/';
+    return url;
+  }
+  function davError(message, status, code){
+    var e = new Error(message);
+    e.status = status || 0;
+    e.code = code || 'webdav';
+    return e;
+  }
+  function davStatusError(status){
+    if(status === 401) return davError('WebDAV 用户名或密码错误，或服务器要求其他认证方式', status);
+    if(status === 403) return davError('WebDAV 账号没有访问权限', status);
+    if(status === 404) return davError('WebDAV 地址或目录不存在', status);
+    if(status === 405) return davError('WebDAV 服务器不支持当前操作（PROPFIND / PUT / DELETE）', status);
+    if(status === 409) return davError('WebDAV 目标目录不存在或同名冲突', status);
+    if(status === 507) return davError('WebDAV 服务器空间不足', status);
+    if(status >= 500) return davError('WebDAV 服务器暂时不可用', status);
+    return davError('WebDAV 请求失败（HTTP ' + status + '）', status);
+  }
+  function davRequest(cfg, method, relPath, opts){
+    opts = opts || {};
+    var url = opts.url || davUrlFor(cfg, relPath, !!opts.folder);
+    var headers = {};
+    var auth = davAuthHeader(cfg);
+    if(auth) headers.Authorization = auth;
+    if(opts.headers) Object.keys(opts.headers).forEach(function(k){ headers[k] = opts.headers[k]; });
+    return fetch(url, { method: method, headers: headers, body: opts.body, cache: 'no-store' }).then(function(res){
+      if(opts.binary){
+        if(!res.ok) return res.text().then(function(){ throw davStatusError(res.status); });
+        return res;
+      }
+      if(opts.xml){
+        return res.text().then(function(text){
+          if(!res.ok) throw davStatusError(res.status);
+          return { status: res.status, text: text };
+        });
+      }
+      if(!res.ok){
+        return res.text().then(function(text){
+          var msg = '';
+          try{ var j = JSON.parse(text); msg = j.error || j.message || ''; }catch(e){}
+          var err = davStatusError(res.status);
+          if(msg) err.message = msg;
+          throw err;
+        });
+      }
+      return res.text().then(function(text){
+        if(!text) return null;
+        try{ return JSON.parse(text); }catch(e){ return text; }
+      });
+    }, function(err){
+      if(err && err.name === 'AbortError') throw err;
+      throw davError('无法连接 WebDAV 服务器：请检查地址、网络，或确认目标服务器已开启 CORS', 0, 'webdav_network');
+    });
+  }
+  function davNodes(root, local){
+    var a = root.getElementsByTagNameNS('DAV:', local);
+    if(a && a.length) return Array.prototype.slice.call(a);
+    a = root.getElementsByTagName(local);
+    return a ? Array.prototype.slice.call(a) : [];
+  }
+  function davFirst(root, local){
+    var a = davNodes(root, local);
+    return a.length ? a[0] : null;
+  }
+  function davText(root, local){
+    var n = davFirst(root, local);
+    return n ? String(n.textContent || '').trim() : '';
+  }
+  function davItemName(rel, display){
+    var base = String(rel || '').split('/').pop() || '';
+    var name = display || base || '未命名';
+    if(name.indexOf('.') < 0 && base.indexOf('.') >= 0) name = base;
+    return name;
+  }
+  function davParseList(xmlText, currentPath, cfg, listingUrl){
+    var doc;
+    try{ doc = new DOMParser().parseFromString(String(xmlText || ''), 'application/xml'); }
+    catch(e){ throw davError('WebDAV 返回内容不是合法 XML', 0); }
+    if(!doc || doc.getElementsByTagName('parsererror').length) throw davError('WebDAV 返回内容不是合法 XML', 0);
+    var responses = davNodes(doc, 'response');
+    var base = new URL(davBase(cfg));
+    var basePath = decodeURIComponent(base.pathname || '/');
+    if(basePath.charAt(basePath.length - 1) !== '/') basePath += '/';
+    var baseNoSlash = basePath.slice(0, -1);
+    var out = [];
+    responses.forEach(function(resp){
+      var href = davText(resp, 'href');
+      if(!href) return;
+      var abs;
+      try{ abs = new URL(href, listingUrl); }catch(e){ return; }
+      if(abs.origin !== base.origin) return;
+      var p;
+      try{ p = decodeURIComponent(abs.pathname || '/'); }catch(e){ p = abs.pathname || '/'; }
+      var rel = '';
+      if(p === basePath || p === baseNoSlash) return;
+      if(p.indexOf(basePath) === 0) rel = p.slice(basePath.length);
+      else if(p.indexOf(baseNoSlash + '/') === 0) rel = p.slice(baseNoSlash.length + 1);
+      else return;
+      rel = rel.replace(/^\/+|\/+$/g, '');
+      if(!rel || rel === currentPath) return;
+      var rt = davFirst(resp, 'resourcetype');
+      var folder = !!(rt && davNodes(rt, 'collection').length);
+      if(!folder && /\/$/.test(abs.pathname || '')) folder = true;
+      var name = davItemName(rel, davText(resp, 'displayname') || rel.split('/').pop() || '');
+      var ext = '';
+      if(!folder){
+        var dot = name.lastIndexOf('.');
+        if(dot > 0) ext = name.slice(dot + 1).toLowerCase();
+      }
+      out.push({
+        id: rel,
+        name: name,
+        isFolder: folder,
+        parentId: currentPath || '',
+        path: rel,
+        href: abs.href,
+        size: Number(davText(resp, 'getcontentlength')) || 0,
+        updatedAt: davText(resp, 'getlastmodified') || '',
+        createdAt: davText(resp, 'getlastmodified') || '',
+        ext: ext,
+        kind: 'file',
+        subject: '',
+        uploadedBy: ''
+      });
+    });
+    return out;
+  }
+  function davList(cfg, relPath){
+    var current = String(relPath || '').replace(/^\/+|\/+$/g, '');
+    var body = '<?xml version="1.0" encoding="utf-8"?>' +
+      '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/>' +
+      '<d:getlastmodified/><d:displayname/><d:getcontenttype/></d:prop></d:propfind>';
+    var listingUrl = davUrlFor(cfg, current, true);
+    return davRequest(cfg, 'PROPFIND', current, {
+      folder: true,
+      xml: true,
+      headers: { 'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8' },
+      body: body
+    }).then(function(r){
+      return davParseList(r.text, current, cfg, listingUrl);
+    });
+  }
+  function davItemUrl(cfg, item){
+    if(item && item.href) return item.href;
+    return davUrlFor(cfg, (item && (item.path || item.id)) || '', isFolder(item));
+  }
+  function davBlob(cfg, item){
+    return davRequest(cfg, 'GET', '', { url: davItemUrl(cfg, item), binary: true }).then(function(res){
+      return res.blob();
+    });
+  }
+  function davPut(cfg, file, folderPath){
+    var folder = String(folderPath || '').replace(/^\/+|\/+$/g, '');
+    var name = String((file && file.name) || 'file').split(/[\\/]/).pop() || 'file';
+    var rel = (folder ? folder + '/' : '') + name;
+    return davRequest(cfg, 'PUT', rel, {
+      body: file,
+      headers: { 'Content-Type': (file && file.type) || 'application/octet-stream' }
+    });
+  }
+  function davDelete(cfg, item){
+    return davRequest(cfg, 'DELETE', '', { url: davItemUrl(cfg, item) });
+  }
+  function davTest(cfg){
+    return davList(cfg, '');
+  }
+
+  function sourceBlob(item){
+    if(isDavSource()) return davBlob(state.dav, item);
+    return window.EN10Platform.files.downloadBlob(item);
+  }
+  function sourcePreviewBlob(item){
+    if(isDavSource()) return davBlob(state.dav, item);
+    return window.EN10Platform.files.previewBlob(item);
+  }
+  function fileNameOf(item){
+    if(isDavSource()){
+      var name = String((item && item.name) || '未命名文件');
+      var ext = extOf(item);
+      if(ext && !new RegExp('\\.' + ext.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i').test(name)){
+        name += '.' + ext;
+      }
+      return name;
+    }
+    return window.EN10Platform.files.fileName(item);
+  }
+  function sourceErrorText(err, fallback){
+    var msg = (err && err.message) || fallback || '操作失败';
+    if(isDavSource()) return msg;
+    if(err && err.status === 402) msg = '平台 AI 额度不足，但当前操作不需要 AI；请稍后重试或联系管理员';
+    if(err && err.status === 404) msg = '文件不存在或已被从资源库删除';
+    if(err && err.status === 401) msg = 'AgoraIn 账号登录已过期，请重新连接';
+    if(err && err.code === 'platform_region') msg = '主区域账号不能使用资源库，请改用区域账号登录';
+    return msg;
+  }
+  function resetSourceData(){
+    state.gen++;
+    state.reqSeq = 0;
+    state.loading = false;
+    state.busy = false;
+    state.items = [];
+    state.folders = [];
+    state.knownFolders = {};
+    state.itemMap = {};
+    state.folderMap = {};
+    state.folderChildren = {};
+    state.folderId = null;
+    state.q = '';
+    state.type = 'all';
+    state.subject = 'all';
+    state.expanded = {};
+    state.thumbs = {};
+    state.quota = null;
+    thumbQueue = [];
+    if(thumbObserver){ try{ thumbObserver.disconnect(); }catch(e){} thumbObserver = null; }
+    closeDetail();
+    var input = $('#rl-search-input');
+    if(input) input.value = '';
+    var clear = $('#rl-search-clear');
+    if(clear) clear.classList.remove('on');
+  }
+  function switchSource(source){
+    if(source === 'agorain'){
+      if(!window.EN10Platform || !EN10Platform.isLoggedIn()){
+        openConnectionModal();
+        return false;
+      }
+    } else if(source === 'webdav'){
+      state.dav = state.dav || readDavConfig();
+      if(!state.dav || !state.dav.url){
+        openConnectionModal();
+        return false;
+      }
+    } else {
+      source = '';
+    }
+    state.source = source;
+    writeLastSource(source);
+    resetSourceData();
+    renderAll();
+    loadData();
+    return true;
+  }
 
   function esc(s){
     return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch){
@@ -157,11 +487,15 @@
   }
   function canImport(item){
     if(isImageItem(item)) return true;
-    return OFFICE_CONVERT_EXTS.indexOf(extOf(item)) >= 0;
+    var ext = extOf(item);
+    if(isDavSource()) return ext === 'pdf';
+    return OFFICE_CONVERT_EXTS.indexOf(ext) >= 0;
   }
   function previewKind(item){
     if(isImageItem(item)) return 'image';
-    if(OFFICE_CONVERT_EXTS.indexOf(extOf(item)) >= 0) return 'pdf';
+    var ext = extOf(item);
+    if(isDavSource()) return ext === 'pdf' ? 'pdf' : '';
+    if(OFFICE_CONVERT_EXTS.indexOf(ext) >= 0) return 'pdf';
     return '';
   }
   function typeOf(item){
@@ -196,10 +530,17 @@
       acts.push({ act:'open', label:'打开课件', icon:'fa-folder-open', cls:'play' });
     }
     if(ext === 'txt' || ext === 'md') acts.push({ act:'open', label:'打开', icon:'fa-eye', cls:'primary' });
+    if(isDavSource() && ext === 'docx') acts.push({ act:'open', label:'打开', icon:'fa-eye', cls:'primary' });
     if(isVideoItem(item)) acts.push({ act:'play-video', label:'播放', icon:'fa-play', cls:'play' });
     if(isLinkItem(item)) acts.push({ act:'open-link', label:'打开链接', icon:'fa-arrow-up-right-from-square', cls:'play' });
-    if(!isLinkItem(item)) acts.push({ act:'download', label:'下载', icon:'fa-download', cls:'ghost' });
-    if(!acts.length) acts.push({ act:'download', label:'下载', icon:'fa-download', cls:'primary' });
+    if(isFolder(item)){
+      // 平台资源库的文件夹可打包下载；外部 WebDAV 文件夹只提供删除，避免浏览器端再实现 ZIP
+      if(!isDavSource()) acts.push({ act:'download', label:'下载', icon:'fa-download', cls:'ghost' });
+    } else if(!isLinkItem(item)){
+      acts.push({ act:'download', label:'下载', icon:'fa-download', cls:'ghost' });
+    }
+    if(!acts.length && !isFolder(item)) acts.push({ act:'download', label:'下载', icon:'fa-download', cls:'primary' });
+    acts.push({ act:'delete', label:'删除', icon:'fa-trash', cls:'danger' });
     return acts;
   }
   function actionButtonsHtml(item){
@@ -275,60 +616,107 @@
     var clear = $('#rl-search-clear');
     if(clear) clear.classList.toggle('on', !!state.q);
   }
+  function addKnownFolder(f){
+    if(!f || !f.id) return;
+    var id = String(f.id);
+    var base = state.knownFolders[id] || {};
+    var parentId = f.parentId != null ? f.parentId : (base.parentId != null ? base.parentId : null);
+    state.knownFolders[id] = Object.assign({}, base, {
+      id: id,
+      name: f.name || base.name || '',
+      parentId: parentId
+    });
+  }
+  function rememberFolderItems(list){
+    (list || []).forEach(function(it){
+      if(isFolder(it)) addKnownFolder(it);
+    });
+  }
+  function finishLoad(items, apiFolders){
+    state.items = Array.isArray(items) ? items : [];
+    (Array.isArray(apiFolders) ? apiFolders : []).forEach(addKnownFolder);
+    state.loading = false;
+    state.itemMap = {};
+    state.items.forEach(function(it){
+      if(!it || !it.id) return;
+      var id = String(it.id);
+      state.itemMap[id] = it;
+      if(isFolder(it)) addKnownFolder(it);
+    });
+    state.folders = Object.keys(state.knownFolders).map(function(id){ return state.knownFolders[id]; });
+    buildFolderMaps();
+    if(state.subject !== 'all' && !subjectList().some(function(s){ return s === state.subject; })){
+      state.subject = 'all';
+    }
+    renderAll();
+    refreshQuota();
+  }
   function loadData(){
     if(!state.open) return;
     var seq = ++state.reqSeq;
     state.loading = true;
-    renderGrid();
-    var params = state.q ? { q: state.q } : (state.folderId ? { parentId: state.folderId } : {});
-    // folders 接口只用于补全侧栏目录树；它失败/返回空时，items 里的文件夹项仍可撑起路径和当前层目录
-    var foldersReq = window.EN10Platform.drive.folders().catch(function(){ return []; });
-    Promise.all([
-      window.EN10Platform.drive.items(params),
-      foldersReq
-    ]).then(function(res){
-      if(seq !== state.reqSeq || !state.open) return;
-      state.items = Array.isArray(res[0]) ? res[0] : [];
-      var apiFolders = Array.isArray(res[1]) ? res[1] : [];
-      apiFolders.forEach(function(f){
-        if(f && f.id) state.knownFolders[String(f.id)] = Object.assign({}, state.knownFolders[String(f.id)] || {}, f);
-      });
+    if(!state.source){
       state.loading = false;
+      state.items = [];
+      state.folders = [];
+      state.knownFolders = {};
       state.itemMap = {};
-      state.items.forEach(function(it){
-        if(!it || !it.id) return;
-        var id = String(it.id);
-        state.itemMap[id] = it;
-        if(isFolder(it)){
-          var base = state.knownFolders[id] || {};
-          state.knownFolders[id] = Object.assign({}, base, {
-            id: id,
-            name: it.name || base.name || '',
-            parentId: it.parentId != null ? it.parentId : (base.parentId != null ? base.parentId : null)
-          });
-        }
-      });
-      state.folders = Object.keys(state.knownFolders).map(function(id){ return state.knownFolders[id]; });
-      buildFolderMaps();
-      if(state.subject !== 'all' && !subjectList().some(function(s){ return s === state.subject; })){
-        state.subject = 'all';
-      }
+      state.folderMap = {};
+      state.folderChildren = {};
       renderAll();
-      refreshQuota();
-    }).catch(function(err){
-      if(seq !== state.reqSeq || !state.open) return;
-      state.loading = false;
-      if(err && err.status === 401){
-        // 令牌过期：重新弹出统一登录，登录成功后留在资源库并自动重试
-        window.EN10Platform.login().then(function(){
-          if(state.open){ state.reqSeq++; loadData(); }
-        }, function(e){
-          if(e && e.code !== 'login_cancelled' && state.open) renderError(e);
-        });
+      return;
+    }
+    renderGrid();
+    if(state.source === 'webdav'){
+      if(!state.dav || !state.dav.url){
+        state.loading = false;
+        renderError(davError('尚未连接 WebDAV 资源库', 0, 'webdav_config'));
         return;
       }
-      renderError(err);
-    });
+      var folder = state.folderId || '';
+      davList(state.dav, folder).then(function(all){
+        if(seq !== state.reqSeq || !state.open) return;
+        all = Array.isArray(all) ? all : [];
+        rememberFolderItems(all);
+        var list = all;
+        if(state.q){
+          var needle = String(state.q || '').toLowerCase();
+          list = all.filter(function(it){
+            return String((it && it.name) || '').toLowerCase().indexOf(needle) >= 0;
+          });
+        }
+        finishLoad(list, []);
+      }).catch(function(err){
+        if(seq !== state.reqSeq || !state.open) return;
+        state.loading = false;
+        renderError(err);
+      });
+      return;
+    }
+    if(state.source === 'agorain'){
+      var params = state.q ? { q: state.q } : (state.folderId ? { parentId: state.folderId } : {});
+      // folders 接口只用于补全侧栏目录树；它失败/返回空时，items 里的文件夹项仍可撑起路径和当前层目录
+      var foldersReq = window.EN10Platform.drive.folders().catch(function(){ return []; });
+      Promise.all([
+        window.EN10Platform.drive.items(params),
+        foldersReq
+      ]).then(function(res){
+        if(seq !== state.reqSeq || !state.open) return;
+        finishLoad(res[0], res[1]);
+      }).catch(function(err){
+        if(seq !== state.reqSeq || !state.open) return;
+        state.loading = false;
+        if(err && err.status === 401){
+          renderError(err);
+          openConnectionModal();
+          return;
+        }
+        renderError(err);
+      });
+      return;
+    }
+    state.loading = false;
+    renderAll();
   }
   function subjectList(){
     var out = [];
@@ -422,10 +810,10 @@
   function loadThumb(item){
     var kind = previewKind(item);
     if(kind === 'image'){
-      return window.EN10Platform.files.downloadBlob(item).then(imageThumb);
+      return sourceBlob(item).then(imageThumb);
     }
     if(kind === 'pdf'){
-      return window.EN10Platform.files.previewBlob(item).then(pdfThumb);
+      return sourcePreviewBlob(item).then(pdfThumb);
     }
     return Promise.reject(new Error('没有预览'));
   }
@@ -532,7 +920,7 @@
 
   /* ---------------- 渲染 ---------------- */
   function renderHeader(){
-    var u = window.EN10Platform.user() || {};
+    var u = (window.EN10Platform && EN10Platform.user && EN10Platform.user()) || {};
     var nameEl = $('#rl-user-name');
     var avatar = $('#rl-user-avatar');
     var userBtn = $('#rl-user-btn');
@@ -549,6 +937,33 @@
     }
     var pill = $('#rl-ai-pill');
     if(pill) pill.title = '平台 AI 额度（当前区域）';
+
+    var srcBtn = $('#rl-source-btn');
+    if(srcBtn){
+      var srcIcon = state.source === 'webdav' ? 'fa-server' : (state.source === 'agorain' ? 'fa-cloud' : 'fa-link');
+      srcBtn.innerHTML = '<i class="fas ' + srcIcon + '"></i><span>' + esc(sourceLabel()) + '</span>';
+      srcBtn.title = state.source ? ('当前：' + sourceLabel() + ' 资源库，点击切换连接') : '连接资源库';
+    }
+    var brandSub = $('#rl-brand-sub');
+    if(brandSub) brandSub.textContent = state.source === 'webdav' ? 'WebDAV 资源库' : (state.source === 'agorain' ? 'AgoraIn 资源库' : '资源库');
+    var foot = $('#rl-source-foot');
+    if(foot) foot.textContent = state.source === 'webdav' ? 'WebDAV 资源库' : (state.source === 'agorain' ? 'AgoraIn 教学资源库' : '未连接资源库');
+
+    var isAgora = state.source === 'agorain';
+    var aiBtn = $('#rl-ai-pill');
+    if(aiBtn) aiBtn.style.display = isAgora ? '' : 'none';
+    if(userBtn) userBtn.style.display = isAgora ? '' : 'none';
+    var uploadBtn = $('#rl-upload-btn');
+    if(uploadBtn) uploadBtn.style.display = state.source ? '' : 'none';
+
+    var input = $('#rl-search-input');
+    if(input){
+      input.disabled = !state.source;
+      input.placeholder = state.source === 'webdav' ? '搜索当前 WebDAV 文件夹' :
+        (state.source === 'agorain' ? '搜索资源名称、学科或上传人' : '请先连接资源库');
+    }
+    var searchBtn = $('#rl-search-btn');
+    if(searchBtn) searchBtn.disabled = !state.source;
   }
   function renderTabs(){
     var host = $('#rl-tabs');
@@ -696,11 +1111,26 @@
     var files = sortFiles(filteredFiles());
     var totalCount = folders.length + files.length;
     if(!totalCount){
-      var msg = state.q ? '没有找到相关资源' : (state.folderId ? '这个文件夹是空的' : '资源库里还没有文件');
-      var hint = state.q ? '换个关键词，或清除搜索查看全部资源' :
-        (state.folderId ? '返回上一级文件夹，或在 AgoraIn 主站上传资源' : '在 AgoraIn 主站上传课件、文档或图片后会自动出现在这里');
+      var msg, hint, action = '';
+      if(!state.source){
+        msg = '还没有连接资源库';
+        hint = '连接 AgoraIn 账号资源库，或添加一个 WebDAV 服务器';
+        action = '<button class="rl-connect-btn" id="rl-connect-empty"><i class="fas fa-plug"></i> 连接资源库</button>';
+      } else if(state.q){
+        msg = '没有找到相关资源';
+        hint = '换个关键词，或清除搜索查看全部资源';
+      } else if(state.folderId){
+        msg = '这个文件夹是空的';
+        hint = state.source === 'webdav' ? '点击上方「上传」按钮把文件上传到当前文件夹' : '点击上方「上传」按钮，或在 AgoraIn 主站上传资源';
+      } else if(state.source === 'webdav'){
+        msg = 'WebDAV 资源库里还没有文件';
+        hint = '点击上方「上传」按钮添加文件，或在 WebDAV 服务器里放入文件后刷新';
+      } else {
+        msg = '资源库里还没有文件';
+        hint = '点击上方「上传」按钮，或在 AgoraIn 主站上传课件、文档或图片';
+      }
       content.innerHTML = '<div class="rl-empty"><div class="rl-empty-icon"><i class="fas fa-folder-open"></i></div>' +
-        '<b>' + esc(msg) + '</b><span>' + esc(hint) + '</span></div>';
+        '<b>' + esc(msg) + '</b><span>' + esc(hint) + '</span>' + action + '</div>';
     } else {
       content.innerHTML = folders.concat(files).map(cardHtml).join('');
     }
@@ -721,8 +1151,22 @@
     if(!content) return;
     var msg = (err && err.message) || '加载资源库失败';
     var hint = '';
-    if(err && (err.code === 'platform_region' || /主区域/.test(msg))){
+    if(state.source === 'webdav'){
+      if(err && err.status === 401){
+        hint = '请在右上角「WebDAV」连接里重新填写用户名和密码。';
+      } else if(err && err.status === 403){
+        hint = '当前 WebDAV 账号没有访问该目录的权限。';
+      } else if(err && err.status === 404){
+        hint = '请检查 WebDAV 服务器地址，或返回根目录重试。';
+      } else if(err && err.status === 405){
+        hint = '目标服务器不支持 PROPFIND，可能不是标准 WebDAV 服务。';
+      } else {
+        hint = '请检查服务器地址、网络，以及目标 WebDAV 服务是否允许 CORS（需允许 PROPFIND / GET / PUT / DELETE 和 Authorization、Depth 头）。';
+      }
+    } else if(err && (err.code === 'platform_region' || /主区域/.test(msg))){
       hint = '请使用区域账号（用户名@区域）登录，例如 teacher@school01；主区域账号仅用于平台管理。';
+    } else if(err && err.status === 401){
+      hint = 'AgoraIn 账号登录已过期，请在右上角连接里重新登录。';
     } else if(err && err.status === 403){
       hint = '当前账号没有资源库权限，请确认已在平台开启资源管理权限。';
     } else if(err && err.status === 404){
@@ -730,9 +1174,12 @@
     } else {
       hint = '请检查网络连接，或稍后点击右上角刷新重试。';
     }
+    var connect = (state.source === 'webdav' || (err && err.status === 401))
+      ? '<button class="rl-retry rl-retry-alt" id="rl-connect-error"><i class="fas fa-plug"></i> 重新连接</button>'
+      : '';
     content.innerHTML = '<div class="rl-empty rl-error"><div class="rl-empty-icon"><i class="fas fa-triangle-exclamation"></i></div>' +
       '<b>' + esc(msg) + '</b><span>' + esc(hint) + '</span>' +
-      '<button class="rl-retry" id="rl-retry"><i class="fas fa-rotate"></i> 重新加载</button></div>';
+      '<div class="rl-error-actions"><button class="rl-retry" id="rl-retry"><i class="fas fa-rotate"></i> 重新加载</button>' + connect + '</div></div>';
     var totalEl = $('#rl-total');
     if(totalEl) totalEl.textContent = '加载失败';
   }
@@ -828,7 +1275,7 @@
     }
   }
   function fileFor(item, blob, forceExt){
-    var name = window.EN10Platform.files.fileName(item);
+    var name = fileNameOf(item);
     if(forceExt && !new RegExp('\\.' + forceExt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i').test(name)){
       var dot = name.lastIndexOf('.');
       name = (dot > 0 ? name.slice(0, dot) : name) + '.' + forceExt;
@@ -846,7 +1293,7 @@
   function importToCanvas(item){
     var ext = extOf(item);
     if(isImageItem(item)){
-      return window.EN10Platform.files.downloadBlob(item).then(function(blob){
+      return sourceBlob(item).then(function(blob){
         var file = fileFor(item, blob);
         closeForBoard();
         if(window.EN10 && typeof EN10.insertImageFile === 'function'){
@@ -868,7 +1315,7 @@
       });
     }
     if(ext === 'pdf'){
-      return window.EN10Platform.files.downloadBlob(item).then(function(blob){
+      return sourceBlob(item).then(function(blob){
         var file = fileFor(item, blob, 'pdf');
         closeForBoard();
         if(window.EN10 && typeof EN10.importPdf === 'function') EN10.importPdf(file);
@@ -877,7 +1324,7 @@
       });
     }
     // doc/docx/xls/xlsx/ppt/pptx/odt...：由平台服务端转成 PDF 后按页导入画布
-    return window.EN10Platform.files.previewBlob(item).then(function(blob){
+    return sourcePreviewBlob(item).then(function(blob){
       var file = fileFor(item, blob, 'pdf');
       closeForBoard();
       if(window.EN10 && typeof EN10.importPdf === 'function') EN10.importPdf(file);
@@ -886,7 +1333,7 @@
     });
   }
   function openPresentation(item){
-    return window.EN10Platform.files.downloadBlob(item).then(function(blob){
+    return sourceBlob(item).then(function(blob){
       var file = fileFor(item, blob);
       closeForBoard();
       if(window.EN10 && typeof EN10.openAnyFile === 'function') EN10.openAnyFile(file);
@@ -901,7 +1348,7 @@
       window.open(url, '_blank', 'noopener');
       return Promise.resolve();
     }
-    return window.EN10Platform.files.downloadBlob(item).then(function(blob){
+    return sourceBlob(item).then(function(blob){
       var file = fileFor(item, blob);
       closeForBoard();
       if(window.EN10 && typeof EN10.openAnyFile === 'function') EN10.openAnyFile(file);
@@ -909,7 +1356,7 @@
     });
   }
   function playVideo(item){
-    return window.EN10Platform.files.downloadBlob(item).then(function(blob){
+    return sourceBlob(item).then(function(blob){
       var url = URL.createObjectURL(blob);
       closeDetail();
       var el = document.createElement('div');
@@ -931,9 +1378,9 @@
   }
   function downloadItem(item){
     var isF = isFolder(item);
-    var name = window.EN10Platform.files.fileName(item) || 'download';
+    var name = fileNameOf(item) || 'download';
     if(isF && !/\.zip$/i.test(name)) name += '.zip';
-    return window.EN10Platform.files.downloadBlob(item).then(function(blob){
+    return sourceBlob(item).then(function(blob){
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
@@ -948,8 +1395,121 @@
       toast('已开始下载：' + name, 'fa-download');
     });
   }
+  function removeKnownFolderTree(item){
+    if(!item || !isFolder(item)) return;
+    var rootId = String(item.id);
+    if(isDavSource()){
+      Object.keys(state.knownFolders).forEach(function(id){
+        if(id === rootId || id.indexOf(rootId + '/') === 0) delete state.knownFolders[id];
+      });
+    } else {
+      var doomed = {};
+      doomed[rootId] = true;
+      var changed = true;
+      while(changed){
+        changed = false;
+        Object.keys(state.knownFolders).forEach(function(id){
+          if(doomed[id]) return;
+          var f = state.knownFolders[id];
+          var p = f && f.parentId != null ? String(f.parentId) : '';
+          if(p && doomed[p]){ doomed[id] = true; changed = true; }
+        });
+      }
+      Object.keys(doomed).forEach(function(id){ delete state.knownFolders[id]; });
+    }
+    state.folders = Object.keys(state.knownFolders).map(function(id){ return state.knownFolders[id]; });
+    buildFolderMaps();
+  }
+  function uploadFiles(fileList){
+    var files = Array.prototype.slice.call(fileList || []);
+    if(!files.length) return;
+    if(state.busy) return;
+    if(!state.source){ openConnectionModal(); return; }
+    if(state.q){ toast('请先清除搜索，再上传文件', 'fa-magnifying-glass'); return; }
+    if(state.source === 'agorain' && (!window.EN10Platform || !EN10Platform.isLoggedIn())){
+      openConnectionModal();
+      return;
+    }
+    var errors = [];
+    var total = files.length;
+    var done = 0;
+    showBusy('正在上传 1/' + total + '…');
+    var chain = Promise.resolve();
+    files.forEach(function(file, idx){
+      chain = chain.then(function(){
+        if(idx > 0) showBusy('正在上传 ' + (idx + 1) + '/' + total + '：' + file.name);
+        var p;
+        if(isDavSource()) p = davPut(state.dav, file, state.folderId || '');
+        else p = window.EN10Platform.drive.upload(file, state.folderId);
+        return p.then(function(){ done++; }, function(err){
+          errors.push({ file: file.name, error: err });
+        });
+      });
+    });
+    chain.then(function(){
+      hideBusy();
+      loadData();
+      if(errors.length){
+        var first = errors[0];
+        var reason = sourceErrorText(first.error, '上传失败');
+        var msg = done > 0 ? ('已上传 ' + done + ' 个，失败 ' + errors.length + ' 个：' + reason) : ('上传失败：' + reason);
+        toast(msg, 'fa-exclamation-triangle');
+      } else {
+        toast('已上传 ' + done + ' 个文件', 'fa-circle-check');
+      }
+    });
+  }
+  function uploadFromInput(input){
+    var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
+    if(input) input.value = '';
+    uploadFiles(files);
+  }
+  function confirmDelete(item){
+    if(!window.EN10 || typeof EN10.openModal !== 'function'){
+      toast('白板弹窗未加载，无法删除', 'fa-exclamation-triangle');
+      return;
+    }
+    if(state.busy) return;
+    var isF = isFolder(item);
+    EN10.openModal({
+      title: '删除' + (isF ? '文件夹' : '文件'),
+      cls: 'rl-delete-modal',
+      content: '<div class="rl-delete-body">确定删除 <b>' + esc(item.name || '未命名') + '</b> 吗？<br>' +
+        '<span>删除后不可恢复' + (isF ? '，文件夹内的所有文件也会被删除' : '') + '。</span></div>',
+      actions: [
+        { id:'cancel', label:'取消', type:'cancel' },
+        { id:'delete', label:'删除', type:'confirm', callback: function(o){ EN10.closeModal(o); performDelete(item); } }
+      ]
+    });
+  }
+  function performDelete(item){
+    if(state.busy) return;
+    showBusy('正在删除…');
+    var p;
+    if(isDavSource()) p = davDelete(state.dav, item);
+    else p = window.EN10Platform.drive.deleteItem(item.id);
+    p.then(function(){
+      hideBusy();
+      closeDetail();
+      if(isFolder(item)){
+        removeKnownFolderTree(item);
+        state.folderId = item.parentId || null;
+        state.q = '';
+        syncSearchInput();
+        expandAncestors(state.folderId);
+        renderBreadcrumb();
+        renderSidebar();
+      }
+      loadData();
+      toast('已删除', 'fa-trash');
+    }, function(err){
+      hideBusy();
+      toast(sourceErrorText(err, '删除失败'), 'fa-exclamation-triangle');
+    });
+  }
   function runAction(action, item){
     if(!item || state.busy) return;
+    if(action === 'delete'){ confirmDelete(item); return; }
     var labels = {
       import: '正在准备导入画布…',
       play: '正在下载 PPT…',
@@ -974,11 +1534,7 @@
     }, function(err){
       if(blocking) hideBusy();
       if(err && err.name === 'AbortError') return;
-      var msg = (err && err.message) || '操作失败';
-      if(err && err.status === 402) msg = '平台 AI 额度不足，但当前操作不需要 AI；请稍后重试或联系管理员';
-      if(err && err.status === 404) msg = '文件不存在或已被从资源库删除';
-      if(err && err.code === 'platform_region') msg = '主区域账号不能使用资源库，请改用区域账号登录';
-      toast(msg, 'fa-exclamation-triangle');
+      toast(sourceErrorText(err, '操作失败'), 'fa-exclamation-triangle');
     });
   }
 
@@ -986,6 +1542,10 @@
   function closeLibrary(){
     if(!state.overlay) return;
     closeDetail();
+    if(state.connOverlay && document.body.contains(state.connOverlay) && window.EN10 && typeof EN10.closeModal === 'function'){
+      try{ EN10.closeModal(state.connOverlay); }catch(e){}
+    }
+    state.connOverlay = null;
     state.open = false;
     state.busy = false;
     state.loading = false;
@@ -1003,7 +1563,7 @@
     document.documentElement.classList.remove('rl-open');
   }
   function refreshQuota(){
-    if(!state.open || !window.EN10Platform) return;
+    if(!state.open || !window.EN10Platform || state.source !== 'agorain') return;
     window.EN10Platform.ai.quota().then(function(q){
       if(!state.open) return;
       state.quota = q || null;
@@ -1014,6 +1574,154 @@
       renderHeader();
     });
   }
+  /* ---------------- 资源库连接面板 ---------------- */
+  function openConnectionModal(){
+    if(!window.EN10 || typeof EN10.openModal !== 'function'){
+      toast('白板弹窗未加载，无法连接资源库', 'fa-exclamation-triangle');
+      return;
+    }
+    if(state.connOverlay && document.body.contains(state.connOverlay)) return;
+    var p = window.EN10Platform || null;
+    var logged = !!(p && p.isLoggedIn && p.isLoggedIn());
+    var user = logged && p.user ? p.user() : null;
+    var dav = state.dav || readDavConfig() || { url: '', username: '', password: '' };
+    var isAgora = state.source === 'agorain';
+    var isDav = state.source === 'webdav';
+    var agoraStatus = logged
+      ? ('已登录：' + esc(user.displayName || user.loginName || user.username || 'AgoraIn 账号'))
+      : '未登录 AgoraIn 账号';
+    var davStatus = isDav
+      ? ('当前连接：' + esc(dav.url || ''))
+      : (dav.url ? ('已保存连接：' + esc(dav.url)) : '尚未连接 WebDAV');
+    var content =
+      '<div class="rl-conn">' +
+        '<div class="rl-conn-card">' +
+          '<div class="rl-conn-head">' +
+            '<div class="rl-conn-icon"><i class="fas fa-cloud"></i></div>' +
+            '<div class="rl-conn-title"><b>AgoraIn 资源库</b><span>使用 AgoraIn 账号登录，访问平台资源库' + (isAgora ? ' <em>当前使用中</em>' : '') + '</span></div>' +
+          '</div>' +
+          '<div class="rl-conn-status">' + agoraStatus + '</div>' +
+          '<div class="rl-conn-actions">' +
+            '<button type="button" class="rl-conn-primary" id="conn-agorain-use">' +
+              (logged ? (isAgora ? '重新加载 AgoraIn 资源库' : '使用 AgoraIn 资源库') : '登录 AgoraIn 账号') +
+            '</button>' +
+            (logged ? '<button type="button" class="rl-conn-link" id="conn-agorain-mount"><i class="fas fa-hard-drive"></i>把 AgoraIn 资源库挂载为本地盘</button>' : '') +
+            (logged ? '<button type="button" class="rl-conn-link" id="conn-agorain-logout">退出 AgoraIn 账号</button>' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="rl-conn-card">' +
+          '<div class="rl-conn-head">' +
+            '<div class="rl-conn-icon dav"><i class="fas fa-server"></i></div>' +
+            '<div class="rl-conn-title"><b>WebDAV 资源库</b><span>连接任意 WebDAV 服务器（NAS / Nextcloud / Alist 等）' + (isDav ? ' <em>当前使用中</em>' : '') + '</span></div>' +
+          '</div>' +
+          '<div class="rl-conn-form">' +
+            '<label>服务器地址<input id="conn-dav-url" type="url" placeholder="https://example.com/dav/" value="' + esc(dav.url || '') + '" autocomplete="url"></label>' +
+            '<label>用户名<input id="conn-dav-user" type="text" placeholder="WebDAV 用户名" value="' + esc(dav.username || '') + '" autocomplete="username"></label>' +
+            '<label>密码<input id="conn-dav-pass" type="password" placeholder="WebDAV 密码 / 应用密码" value="' + esc(dav.password || '') + '" autocomplete="current-password"></label>' +
+          '</div>' +
+          '<div class="rl-conn-status" id="conn-dav-status">' + davStatus + '</div>' +
+          '<div class="rl-conn-actions">' +
+            '<button type="button" class="rl-conn-primary" id="conn-dav-connect"><i class="fas fa-plug"></i>连接并测试</button>' +
+            (dav.url ? '<button type="button" class="rl-conn-clear" id="conn-dav-clear">断开并清除</button>' : '') +
+          '</div>' +
+          '<div class="rl-conn-note">需要目标 WebDAV 服务允许跨域（CORS）：至少放行 PROPFIND / GET / PUT / DELETE 和 Authorization、Depth 头。连接信息只保存在本机浏览器。</div>' +
+        '</div>' +
+      '</div>';
+    var overlay = EN10.openModal({
+      title: '资源库连接',
+      cls: 'rl-conn-modal',
+      content: content,
+      actions: [{ id:'close', label:'关闭', type:'cancel' }]
+    });
+    state.connOverlay = overlay;
+    var statusEl = overlay.querySelector('#conn-dav-status');
+    function setDavStatus(text, isError){
+      if(!statusEl) return;
+      statusEl.textContent = text || '';
+      statusEl.classList.toggle('err', !!isError);
+    }
+    function closeConn(){
+      try{ EN10.closeModal(overlay); }catch(e){}
+      if(state.connOverlay === overlay) state.connOverlay = null;
+    }
+    overlay.addEventListener('click', function(e){
+      var t = e.target;
+      if(!t || !t.closest) return;
+      if(t.closest('#conn-agorain-use')){
+        if(!p || !p.ensureAuth){
+          toast('平台模块未加载，无法登录 AgoraIn', 'fa-exclamation-triangle');
+          return;
+        }
+        if(p.isLoggedIn && p.isLoggedIn()){
+          if(state.source === 'agorain'){ closeConn(); loadData(); }
+          else { switchSource('agorain'); closeConn(); }
+          return;
+        }
+        p.ensureAuth().then(function(){
+          switchSource('agorain');
+          closeConn();
+        }, function(err){
+          if(err && err.code === 'login_cancelled') return;
+          toast((err && err.message) || '登录 AgoraIn 失败', 'fa-exclamation-triangle');
+        });
+        return;
+      }
+      if(t.closest('#conn-agorain-mount')){
+        closeConn();
+        openDavModal();
+        return;
+      }
+      if(t.closest('#conn-agorain-logout')){
+        if(p && p.logout) p.logout();
+        closeConn();
+        setTimeout(function(){
+          if(state.open && !state.source) openConnectionModal();
+        }, 60);
+        return;
+      }
+      if(t.closest('#conn-dav-connect')){
+        var urlEl = overlay.querySelector('#conn-dav-url');
+        var userEl = overlay.querySelector('#conn-dav-user');
+        var passEl = overlay.querySelector('#conn-dav-pass');
+        var cfg = {
+          url: String((urlEl && urlEl.value) || '').trim(),
+          username: String((userEl && userEl.value) || '').trim(),
+          password: String((passEl && passEl.value) || '')
+        };
+        if(!/^https?:\/\/[^\s]+$/i.test(cfg.url)){
+          setDavStatus('请输入以 http:// 或 https:// 开头的 WebDAV 地址', true);
+          return;
+        }
+        var btn = t.closest('#conn-dav-connect');
+        if(btn) btn.disabled = true;
+        setDavStatus('正在连接并读取目录…', false);
+        davTest(cfg).then(function(){
+          writeDavConfig(cfg);
+          state.dav = cfg;
+          writeLastSource('webdav');
+          switchSource('webdav');
+          closeConn();
+        }, function(err){
+          if(btn) btn.disabled = false;
+          setDavStatus(sourceErrorText(err, 'WebDAV 连接失败'), true);
+        });
+        return;
+      }
+      if(t.closest('#conn-dav-clear')){
+        writeDavConfig(null);
+        state.dav = null;
+        if(state.source === 'webdav'){
+          state.source = '';
+          resetSourceData();
+          renderAll();
+        }
+        toast('已断开 WebDAV 资源库', 'fa-plug');
+        closeConn();
+        return;
+      }
+    });
+  }
+
   /* ---------------- WebDAV 挂载 ---------------- */
   function openDavModal(){
     if(!window.EN10 || typeof EN10.openModal !== 'function'){
@@ -1028,7 +1736,7 @@
     var davUrl = String(base).replace(/\/+$/, '') + '/api/v4/dav-in/';
     var cred = null;
     var overlay = EN10.openModal({
-      title: 'WebDAV 挂载资源库',
+      title: '把 AgoraIn 资源库挂载为本地盘',
       cls: 'rl-dav-modal',
       content: '<div class="rl-dav" id="rl-dav-body">' +
         '<div class="rl-dav-loading"><i class="fas fa-circle-notch fa-spin"></i><span>正在获取 AgoraIn WebDAV 凭据…</span></div>' +
@@ -1165,6 +1873,7 @@
       return;
     }
     if(closest(t, '#rl-retry')){ loadData(); return; }
+    if(closest(t, '#rl-connect-empty') || closest(t, '#rl-connect-error')){ openConnectionModal(); return; }
     if(closest(t, '#rl-close')){ closeLibrary(); return; }
     if(closest(t, '#rl-refresh')){
       var btn = closest(t, '#rl-refresh');
@@ -1183,8 +1892,15 @@
       toast('已刷新 AI 额度', 'fa-coins');
       return;
     }
-    if(closest(t, '#rl-webdav-btn')){
-      openDavModal();
+    if(closest(t, '#rl-source-btn')){
+      openConnectionModal();
+      return;
+    }
+    if(closest(t, '#rl-upload-btn')){
+      if(!state.source){ openConnectionModal(); return; }
+      if(state.q){ toast('请先清除搜索，再上传文件', 'fa-magnifying-glass'); return; }
+      var uploadInput = $('#rl-upload-input');
+      if(uploadInput) uploadInput.click();
       return;
     }
     if(closest(t, '#rl-search-btn')){
@@ -1273,6 +1989,7 @@
   function onDocKeydown(e){
     if(e.key !== 'Escape' || !state.open) return;
     if(document.querySelector('.pf-sso-overlay')) return;
+    if(document.querySelector('.modal-overlay.open')) return;
     var detail = $('.rl-detail-overlay');
     if(detail){
       closeDetail();
@@ -1285,6 +2002,10 @@
     if(e.target && e.target.id === 'rl-sort'){
       state.sort = e.target.value || 'updated';
       renderGrid();
+      return;
+    }
+    if(e.target && e.target.id === 'rl-upload-input'){
+      uploadFromInput(e.target);
     }
   }
   function onSearchInput(e){
@@ -1303,7 +2024,7 @@
         '<header class="rl-header">' +
           '<button class="rl-brand" id="rl-brand" title="回到全部文件">' +
             '<img src="assets/img/favicon.svg" alt="">' +
-            '<div class="rl-brand-text"><b>ParkerEasiNote</b><span>资源库</span></div>' +
+            '<div class="rl-brand-text"><b>ParkerEasiNote</b><span id="rl-brand-sub">资源库</span></div>' +
           '</button>' +
           '<div class="rl-search">' +
             '<i class="fas fa-magnifying-glass"></i>' +
@@ -1312,8 +2033,8 @@
             '<button class="rl-search-btn" id="rl-search-btn">搜索</button>' +
           '</div>' +
           '<div class="rl-head-right">' +
-            '<button class="rl-webdav-pill" id="rl-webdav-btn" title="WebDAV 挂载资源库">' +
-              '<i class="fas fa-hard-drive"></i><span>WebDAV</span>' +
+            '<button class="rl-source-pill" id="rl-source-btn" title="连接资源库">' +
+              '<i class="fas fa-link"></i><span>连接资源库</span>' +
             '</button>' +
             '<button class="rl-ai-pill" id="rl-ai-pill" title="平台 AI 额度（当前区域）">' +
               '<i class="fas fa-coins"></i><span>AI 额度</span><b id="rl-quota-value">--</b>' +
@@ -1330,7 +2051,7 @@
           '<aside class="rl-side">' +
             '<div class="rl-side-head"><span>文件夹</span></div>' +
             '<div class="rl-folders" id="rl-folders"></div>' +
-            '<div class="rl-side-foot"><i class="fas fa-cloud"></i><span>AgoraIn 教学资源库</span></div>' +
+            '<div class="rl-side-foot"><i class="fas fa-cloud"></i><span id="rl-source-foot">AgoraIn 教学资源库</span></div>' +
           '</aside>' +
           '<main class="rl-main">' +
             '<div class="rl-main-head">' +
@@ -1340,6 +2061,8 @@
             '<div class="rl-crumb-row">' +
               '<div class="rl-breadcrumb" id="rl-breadcrumb"></div>' +
               '<div class="rl-toolbar">' +
+                '<button class="rl-upload-btn" id="rl-upload-btn" type="button" title="上传文件到当前文件夹"><i class="fas fa-cloud-arrow-up"></i><span>上传</span></button>' +
+                '<input type="file" id="rl-upload-input" multiple hidden>' +
                 '<span class="rl-total" id="rl-total">正在读取资源库…</span>' +
                 '<select class="rl-sort" id="rl-sort" title="排序">' +
                   '<option value="updated">最近更新</option>' +
@@ -1363,6 +2086,10 @@
 
   function doOpen(){
     if(state.open && state.overlay) return;
+    var init = resolveInitialSource();
+    state.source = init.source;
+    state.dav = init.dav;
+    state.connOverlay = null;
     state.gen++;
     state.busy = false;
     state.loading = false;
@@ -1397,9 +2124,11 @@
     if(window.EN10Platform && EN10Platform.onStateChange){
       state.unsubscribe = EN10Platform.onStateChange(function(s){
         if(!state.open) return;
-        if(!s.loggedIn){
-          closeLibrary();
-          toast('AgoraIn 账号已退出，资源库已关闭', 'fa-right-from-bracket');
+        if(state.source === 'agorain' && !s.loggedIn){
+          state.source = '';
+          resetSourceData();
+          renderAll();
+          if(!state.connOverlay || !document.body.contains(state.connOverlay)) openConnectionModal();
         } else {
           renderHeader();
         }
@@ -1407,38 +2136,17 @@
     }
     renderAll();
     loadData();
+    if(!state.source) openConnectionModal();
   }
 
   function open(opts){
     opts = opts || {};
     if(state.open){ loadData(); return; }
-    if(!window.EN10Platform){
+    if(!window.EN10Platform && !readDavConfig()){
       toast('平台模块未加载，无法打开资源库', 'fa-exclamation-triangle');
       return;
     }
-    if(!window.EN10Platform.isLoggedIn()){
-      window.EN10Platform.ensureAuth().then(function(){
-        doOpen();
-      }, function(err){
-        if(err && err.code === 'login_cancelled') return;
-        toast((err && err.message) || '登录平台失败', 'fa-exclamation-triangle');
-      });
-      return;
-    }
-    // 本地有令牌时也校验一次，过期会静默清掉并拉起登录
-    window.EN10Platform.refreshMe().then(function(){
-      doOpen();
-    }, function(err){
-      if(err && err.status === 401){
-        window.EN10Platform.ensureAuth().then(function(){ doOpen(); }, function(e){
-          if(e && e.code === 'login_cancelled') return;
-          toast((e && e.message) || '登录平台失败', 'fa-exclamation-triangle');
-        });
-      } else {
-        // 网络抖动时不挡着资源库：先打开，接口层会给出可重试的错误页
-        doOpen();
-      }
-    });
+    doOpen();
   }
 
   window.EN10ResourceLibrary = {

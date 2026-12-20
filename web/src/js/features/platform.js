@@ -384,6 +384,29 @@
     // 返回 { username: "用户名@区域", password: "WebDAV 挂载专用短密码" }
     return api('/api/v4/drive/dav-credential', { method: 'POST', auth: true });
   }
+  function driveUploadFile(file, parentId){
+    // 流式 PUT，避免 multipart 把大文件整段读进内存；fileName 决定资源标题和扩展名
+    var qs = 'fileName=' + encodeURIComponent((file && file.name) || 'file');
+    if(parentId) qs += '&parentId=' + encodeURIComponent(parentId);
+    var headers = { 'Content-Type': (file && file.type) || 'application/octet-stream' };
+    if(authToken()) headers.Authorization = 'Bearer ' + authToken();
+    return fetch(absoluteUrl('/api/v4/resources/content?' + qs), {
+      method: 'PUT',
+      headers: headers,
+      body: file,
+      cache: 'no-store'
+    }).then(function(res){
+      return res.text().then(function(text){
+        if(!res.ok) throw errorFromResponse(res, text);
+        if(!text) return null;
+        var data = parse(text);
+        return data == null ? text : data;
+      });
+    });
+  }
+  function driveDeleteItem(id){
+    return api('/api/v4/drive/items/' + encodeURIComponent(id), { method: 'DELETE', auth: true });
+  }
   function fileName(item){
     var name = String((item && item.name) || '未命名文件').trim() || '未命名文件';
     var ext = String((item && item.ext) || '').toLowerCase();
@@ -613,7 +636,9 @@
     drive: {
       items: driveItems,
       folders: driveFolders,
-      davCredential: driveDavCredential
+      davCredential: driveDavCredential,
+      upload: driveUploadFile,
+      deleteItem: driveDeleteItem
     },
     files: {
       fileName: fileName,
