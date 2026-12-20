@@ -16,6 +16,9 @@
     gen: 0,
     items: [],
     folders: [],
+    /* 整个会话里见过的文件夹。生产资源库的 folders 接口偶尔返回空，
+       这里用 items 里的文件夹项兜底，保证路径区和左侧文件夹树都能更新。 */
+    knownFolders: {},
     itemMap: {},
     folderMap: {},
     folderChildren: {},
@@ -224,6 +227,9 @@
     state.subject = 'all';
     expandAncestors(state.folderId);
     syncSearchInput();
+    // 路径区先立即更新，不等接口返回；数据回来后再整体刷新
+    renderBreadcrumb();
+    renderSidebar();
     loadData();
   }
   function setRoot(){
@@ -231,6 +237,8 @@
     state.q = '';
     state.subject = 'all';
     syncSearchInput();
+    renderBreadcrumb();
+    renderSidebar();
     loadData();
   }
 
@@ -247,18 +255,34 @@
     state.loading = true;
     renderGrid();
     var params = state.q ? { q: state.q } : (state.folderId ? { parentId: state.folderId } : {});
+    // folders 接口只用于补全侧栏目录树；它失败/返回空时，items 里的文件夹项仍可撑起路径和当前层目录
+    var foldersReq = window.EN10Platform.drive.folders().catch(function(){ return []; });
     Promise.all([
       window.EN10Platform.drive.items(params),
-      window.EN10Platform.drive.folders()
+      foldersReq
     ]).then(function(res){
       if(seq !== state.reqSeq || !state.open) return;
       state.items = Array.isArray(res[0]) ? res[0] : [];
-      state.folders = Array.isArray(res[1]) ? res[1] : [];
+      var apiFolders = Array.isArray(res[1]) ? res[1] : [];
+      apiFolders.forEach(function(f){
+        if(f && f.id) state.knownFolders[String(f.id)] = Object.assign({}, state.knownFolders[String(f.id)] || {}, f);
+      });
       state.loading = false;
       state.itemMap = {};
       state.items.forEach(function(it){
-        if(it && it.id) state.itemMap[String(it.id)] = it;
+        if(!it || !it.id) return;
+        var id = String(it.id);
+        state.itemMap[id] = it;
+        if(isFolder(it)){
+          var base = state.knownFolders[id] || {};
+          state.knownFolders[id] = Object.assign({}, base, {
+            id: id,
+            name: it.name || base.name || '',
+            parentId: it.parentId != null ? it.parentId : (base.parentId != null ? base.parentId : null)
+          });
+        }
       });
+      state.folders = Object.keys(state.knownFolders).map(function(id){ return state.knownFolders[id]; });
       buildFolderMaps();
       if(state.subject !== 'all' && !subjectList().some(function(s){ return s === state.subject; })){
         state.subject = 'all';
@@ -1010,12 +1034,16 @@
       var input = $('#rl-search-input');
       state.q = input ? String(input.value || '').trim() : '';
       state.subject = 'all';
+      renderBreadcrumb();
+      renderSidebar();
       loadData();
       return;
     }
     if(closest(t, '#rl-search-clear')){
       state.q = '';
       syncSearchInput();
+      renderBreadcrumb();
+      renderSidebar();
       loadData();
       return;
     }
@@ -1080,6 +1108,8 @@
       e.preventDefault();
       state.q = String(e.target.value || '').trim();
       state.subject = 'all';
+      renderBreadcrumb();
+      renderSidebar();
       loadData();
     }
   }
@@ -1178,6 +1208,7 @@
     state.loading = false;
     state.items = [];
     state.folders = [];
+    state.knownFolders = {};
     state.itemMap = {};
     state.folderMap = {};
     state.folderChildren = {};
