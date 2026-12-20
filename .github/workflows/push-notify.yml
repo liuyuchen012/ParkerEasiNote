@@ -310,9 +310,18 @@ jobs:
               body = header + `\n\n> ⚠️ 完整 diff 超过 ${MAX_BODY} 字符限制，已省略。`;
             }
 
-            await github.rest.issues.create({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              title: `[Push] ${{ github.repository }} - ${actor}`,
-              body: body
-            });
+            try {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: `[Push] ${{ github.repository }} - ${actor}`,
+                body: body
+              });
+            } catch (e) {
+              // fork 默认关闭 Issues，这里只是上游推送通知，没必要把整个 workflow 标红
+              if (e && e.status === 410) {
+                core.info('Issues are disabled in this repository; skip push notification issue.');
+              } else {
+                throw e;
+              }
+            }

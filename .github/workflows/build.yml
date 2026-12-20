@@ -1,7 +1,9 @@
 # build：统一编排 test 分支的 5 个打包 workflow（§8.6 / §11.3）
 #
-# 设计：不复刻打包脚本，用 App token 触发 test 上已验证的 build-*.yml，
+# 设计：不复刻打包脚本，用仓库自带 GITHUB_TOKEN 触发 test 上已验证的 build-*.yml，
 # 下载 artifact 后统一上传（artifact + 可选 draft Release）。
+# 适配 fork：不再依赖 PR_BOT_APP_ID / PR_BOT_PRIVATE_KEY；workflow_dispatch 由
+# GITHUB_TOKEN 触发属于 GitHub 允许的例外。
 #
 # 发版由 pr.py release 驱动：先在 main 上创建 draft Release，再触发本 workflow，
 # 成功后把 draft 转正；IPA 按 §27 只进 artifact，由协作者签名后手动上传。
@@ -24,7 +26,7 @@ on:
 
 permissions:
   contents: write
-  actions: read
+  actions: write
 
 concurrency:
   group: build-${{ inputs.tag || 'adhoc' }}
@@ -59,17 +61,11 @@ jobs:
           - { key: ipa, workflow: build-ipa.yml }
           - { key: dmg, workflow: build-dmg.yml }
     steps:
-      - uses: actions/create-github-app-token@v1
-        id: app
-        with:
-          app-id: ${{ secrets.PR_BOT_APP_ID }}
-          private-key: ${{ secrets.PR_BOT_PRIVATE_KEY }}
-
       - name: 触发 test 分支打包
         id: trigger
         if: ${{ inputs.platform == 'all' || inputs.platform == matrix.key }}
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh workflow run "${{ matrix.workflow }}" --ref test -R "$GITHUB_REPOSITORY"
@@ -82,7 +78,7 @@ jobs:
       - name: 下载 artifact
         if: ${{ inputs.platform == 'all' || inputs.platform == matrix.key }}
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
@@ -102,7 +98,7 @@ jobs:
       - name: 上传到 Release
         if: ${{ inputs.tag != '' && matrix.key != 'html' && (inputs.platform == 'all' || inputs.platform == matrix.key) }}
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh release upload "${{ inputs.tag }}" dist/* -R "$GITHUB_REPOSITORY" --clobber
