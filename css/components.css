@@ -1052,11 +1052,12 @@ body.camera-mode #tool-more,body.camera-mode #tool-ai{display:none!important}
 
 /* ---- 设置：背景选择 ---- */
 .theme-pick{display:flex;gap:8px;margin-top:8px}
-.theme-pick .tp{flex:1;display:flex;align-items:center;gap:7px;height:38px;padding:0 10px;border-radius:10px;
+/* 不能用 .tp / .tp-sw：工具颜色面板也用了同名类，会把背景选择器撑成竖排并覆盖色块 */
+.theme-pick .theme-btn{flex:1;display:flex;align-items:center;gap:7px;height:38px;padding:0 10px;border-radius:10px;
   border:1px solid #E3E7E5;background:#fff;font-size:12.5px;color:#333;cursor:pointer}
-.theme-pick .tp.on{border-color:#2DC360;background:#F2FBF5;color:#178043;font-weight:600}
-.tp-sw{width:16px;height:16px;border-radius:5px;border:1px solid rgba(0,0,0,.12);flex:0 0 auto}
-.tp-def{background:#0F261E}.tp-black{background:#000}.tp-white{background:#fff}
+.theme-pick .theme-btn.on{border-color:#2DC360;background:#F2FBF5;color:#178043;font-weight:600}
+.theme-sw{width:16px;height:16px;border-radius:5px;border:1px solid rgba(0,0,0,.12);flex:0 0 auto}
+.theme-def{background:#0F261E}.theme-black{background:#000}.theme-white{background:#fff}
 
 /* ---- 设置：快捷功能 ---- */
 /* 以前 max-height:188 + overflow:auto 会把「理科/创作」两组裁掉，滚动条又细又难拖，
