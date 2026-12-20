@@ -192,6 +192,21 @@ server {
 
 > 摄像头相关功能需要 HTTPS（`localhost` 除外）。其余功能 HTTP 即可。
 
+#### GitHub Pages（自定义域名）
+
+仓库已带 Pages 构建工作流 [`.github/workflows/pages.yml`](.github/workflows/pages.yml)，推送到 `main` 或手动触发后：
+
+1. 从根目录构建 `_site/`：外壳 `web/index.html` + `_site/src/`（每次直接从根目录复制 `index.html`、`css/`、`js/`、`vendor/`、`assets/`、`data/`）；
+2. 把 `web/CNAME`、`web/.nojekyll` 放进站点根；
+3. 通过 GitHub Pages 官方 Actions 发布。
+
+自定义域名配置：
+
+- `web/CNAME` 已写入 `blackboard.615mc.cn`；`sync-web.yml` 只维护 `web/src` 镜像，不负责发布；
+- DNS 添加一条 CNAME：`blackboard` → `liuyuchen012.github.io`；
+- 首次使用：仓库 **Settings → Pages → Build and deployment** 把 **Source** 选为 **GitHub Actions**，并在 **Custom domain** 填 `blackboard.615mc.cn`；
+- 如果仓库是从上游 fork 而来，且 **Actions** 页面提示未启用，需要先点启用工作流；否则不会自动构建。
+
 ### 第一次打开建议做四件事
 
 1. 启动页点 **新建板书** 就开始；不想每次看到这一页，去 **设置 → 启动时默认新建板书** 打开开关；

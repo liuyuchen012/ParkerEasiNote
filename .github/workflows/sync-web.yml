@@ -1,9 +1,10 @@
-# sync-web：把根目录的 10.1.7 源码单向同步到 web/src/（GitHub Pages 发布副本）
+# sync-web：把根目录源码同步到 web/src/（在线 / 打包副本）。
+# GitHub Pages 的构建与部署由 pages.yml 负责，本工作流只维护 web/src 镜像。
 #
-# 防循环三重保险：
-#   1. paths 不含 web/**（本 workflow 自己的 push 不会再次触发）
+# 防循环：
+#   1. paths 不含 web/**（本工作流自己的提交不会触发自己）
 #   2. commit message 带 [skip ci]
-#   3. if: 跳过 bot 账号触发的 push
+#   3. 用 GITHUB_TOKEN 推送，不会触发其它工作流
 name: sync-web
 
 on:
@@ -18,12 +19,11 @@ on:
       - 'vendor/**'
       - 'assets/**'
       - 'data/**'
-      - 'web/index.html'                  # 壳变更需重新部署
-      - '.github/workflows/sync-web.yml'  # workflow 自身变更触发一次验证
-  workflow_dispatch:                    # 手动触发（重试/验证）
+      - '.github/workflows/sync-web.yml'
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: sync-web
@@ -32,23 +32,10 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    # 防循环：App 自己触发的 push 不再执行
-    if: ${{ !contains(github.actor, '[bot]') }}
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
           fetch-depth: 2
-
-      - uses: actions/create-github-app-token@v1
-        id: app
-        with:
-          app-id: ${{ secrets.PR_BOT_APP_ID }}
-          private-key: ${{ secrets.PR_BOT_PRIVATE_KEY }}
-
-      - name: 清掉 checkout 的 extraheader
-        run: |
-          git config --unset-all http.https://github.com/.extraheader || true
 
       - name: 同步根目录到 web/src
         run: |
@@ -74,44 +61,14 @@ jobs:
           } || true
 
       - name: 提交并推送
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
         run: |
           set -e
           if [ -z "$(git status --porcelain)" ]; then
             echo "无改动"
             exit 0
           fi
-          git config user.name "pr-bot[bot]"
-          git config user.email "pr-bot@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add web/src/
           git commit -m "chore(sync-web): 同步根目录到 web/src [skip ci]"
-          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}"
           git push origin HEAD:main
-
-  deploy:
-    needs: sync
-    if: ${{ !cancelled() && needs.sync.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write       # 写 Pages
-      id-token: write    # OIDC token，deploy-pages 必需
-      contents: read     # checkout 只读
-      actions: read      # 读取本 run 的 artifact 元数据（deploy-pages 必需）
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    concurrency:
-      group: pages              # 防止两个 deploy 并发（与 sync 的 group: sync-web 独立）
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main             # 关键：拿 bot 刚 push 的最新 main
-          fetch-depth: 1
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: web             # 打包 web/ 作为 artifact 根
-      - uses: actions/deploy-pages@v4
-        id: deployment
