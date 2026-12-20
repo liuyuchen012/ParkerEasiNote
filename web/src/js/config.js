@@ -6,9 +6,9 @@ window.EN10_CONFIG = {
   name: 'ParkerEasiNote10',
   shortName: 'ParkerEasiNote',
   cnName: '快捷白板',
-  version: '10.3.5',
-  kernel: '10.3.5',
-  build: '2026.12.05',
+  version: '10.4.0',
+  kernel: '10.4.0',
+  build: '2026.12.20',
   slogan: '让板书成为画面里唯一的主角',
   /* 关于页按钮 */
   website: 'https://parkerstudioxkissice.app.workbuddy.host/?sharecode=UZYO5WR4L6',
@@ -38,5 +38,12 @@ window.EN10_CONFIG = {
     model: 'deepseek-chat',
     balancePath: '/user/balance',
     chatPath: '/chat/completions'
+  },
+
+  /* AgoraIn 平台接入：生产主站 + 统一登录（auth.615mc.cn 聚合登录） */
+  platform: {
+    enabled: true,
+    base: 'https://agorain.615mc.cn',
+    ssoUrl: 'https://auth.615mc.cn/login?embed=1'
   }
 };

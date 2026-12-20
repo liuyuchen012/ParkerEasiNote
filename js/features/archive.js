@@ -258,6 +258,23 @@
       '</button>';
   }
 
+  function syncGateAuth(){
+    if(!gate) return;
+    var btn = gate.querySelector('.sp-login');
+    if(!btn) return;
+    var p = window.EN10Platform;
+    var u = p && p.isLoggedIn() ? p.user() : null;
+    if(u){
+      btn.innerHTML = '<i class="fas fa-user-circle"></i><span>' + esc(u.displayName || u.username || '已登录') + '</span>';
+      btn.title = '平台账号：' + (u.loginName || u.username || '');
+      btn.classList.add('on');
+    } else {
+      btn.innerHTML = '<i class="far fa-user-circle"></i><span>登录</span>';
+      btn.title = '登录 AgoraIn 平台';
+      btn.classList.remove('on');
+    }
+  }
+
   function render(records){
     var grid = gate.querySelector('#sp-grid');
     if(!grid) return;
@@ -358,13 +375,14 @@
             '<img class="sp-logo" src="assets/img/logo-pn.png" alt="ParkerEasiNote">' +
             '<span class="sp-title">ParkerEasiNote</span>' +
           '</div>' +
-          '<button class="sp-login" title="登录（暂未开放）"><i class="far fa-user-circle"></i><span>登录</span></button>' +
+          '<button class="sp-login" title="登录 AgoraIn 平台"><i class="far fa-user-circle"></i><span>登录</span></button>' +
         '</div>' +
         '<div class="sp-actions">' +
           '<button class="sp-big primary" data-a="new"><i class="fas fa-folder-plus"></i><span>新建板书</span></button>' +
           '<button class="sp-big" data-a="ppt"><i class="fas fa-file-powerpoint"></i><span>打开课件</span></button>' +
           '<button class="sp-big" data-a="doc"><i class="fas fa-file-invoice"></i><span>打开文档</span></button>' +
           '<button class="sp-big" data-a="cam"><i class="fas fa-camera"></i><span>视频展台</span></button>' +
+          '<button class="sp-big sp-lib" data-a="library" title="打开 AgoraIn 平台资源库"><i class="fas fa-cloud"></i><span>资源库</span></button>' +
         '</div>' +
         '<div class="sp-sec"><span>最近板书</span></div>' +
         '<div class="sp-grid" id="sp-grid"></div>' +
@@ -373,9 +391,19 @@
     document.body.appendChild(gate);
     gate.classList.add('on');
 
+    syncGateAuth();
     gate.querySelector('.sp-login').onclick = function(e){
       e.stopPropagation();
-      EN10.toast('登录功能正在接入，敬请期待', 'fa-user-circle');
+      if(!window.EN10Platform){ EN10.toast('平台模块未加载', 'fa-exclamation-triangle'); return; }
+      if(window.EN10Platform.isLoggedIn()){
+        window.EN10Platform.openAccount().catch(function(err){
+          if(err && err.code !== 'login_cancelled') EN10.toast((err && err.message) || '账号操作失败', 'fa-exclamation-triangle');
+        });
+      } else {
+        window.EN10Platform.login().catch(function(err){
+          if(err && err.code !== 'login_cancelled') EN10.toast((err && err.message) || '登录失败', 'fa-exclamation-triangle');
+        });
+      }
     };
     var closeBtn = gate.querySelector('#sp-close');
     if(closeBtn) closeBtn.onclick = function(e){ e.stopPropagation(); close(); };
@@ -391,6 +419,11 @@
         if(a === 'cam'){
           close();
           setTimeout(function(){ var b = document.getElementById('btn-camera'); if(b) b.click(); }, 120);
+          return;
+        }
+        if(a === 'library'){
+          if(window.EN10ResourceLibrary) window.EN10ResourceLibrary.open();
+          else EN10.toast('资源库模块未加载', 'fa-exclamation-triangle');
           return;
         }
         /* 课件 / 文档：关掉启动页再弹文件选择 */
@@ -429,6 +462,9 @@
     isOpen: function(){ return gateOpen; },
     pickOnly: function(){ return pickOnly; }
   };
+  if(window.EN10Platform){
+    window.EN10Platform.onStateChange(syncGateAuth);
+  }
 
   /* 启动：等 EN10 就绪；开了「默认新建」就直接进白板，不再弹强制模态框 */
   function boot(){

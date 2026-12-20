@@ -11,12 +11,27 @@
     { id:'openai',   name:'OpenAI', base:'https://api.openai.com/v1', model:'gpt-4o-mini', site:'https://platform.openai.com/api-keys' }
   ];
 
+  function mode(){
+    return (window.EN10Platform && window.EN10Platform.ai) ? window.EN10Platform.ai.mode() : 'custom';
+  }
+  function platform(){ return window.EN10Platform || null; }
+  function platformLoggedIn(){ var p = platform(); return !!(p && p.isLoggedIn()); }
+  function subtitle(){
+    if(mode() === 'platform'){
+      var p = platform();
+      var u = p && p.user ? p.user() : null;
+      var region = u && u.region ? u.region : '当前区域';
+      return '平台 AI · ' + region + ' · 消耗区域额度';
+    }
+    var c = get();
+    return c.model + ' · ' + c.base.replace(/^https?:\/\//, '');
+  }
   function get(){
     var CFG = window.EN10_CONFIG || { ai:{} };
     var base = localStorage.getItem('easi_api_base') || (CFG.ai && CFG.ai.base) || 'https://api.deepseek.com';
     var model = localStorage.getItem('easi_api_model') || (CFG.ai && CFG.ai.model) || 'deepseek-chat';
     var key = localStorage.getItem('easi_api_key') || (EN10 && EN10.S ? EN10.S.apiKey : '') || '';
-    return { base: base.replace(/\/+$/, ''), model: model, key: key };
+    return { base: base.replace(/\/+$/, ''), model: model, key: key, mode: mode() };
   }
   function set(cfg){
     localStorage.setItem('easi_api_base', (cfg.base || '').trim().replace(/\/+$/, ''));
@@ -37,12 +52,27 @@
       var raw = localStorage.getItem('easi_balance_cache');
       if(!raw) return null;
       var o = JSON.parse(raw);
+      if(o.mode !== mode()) return null;
       if(Date.now() - o.t > 1000 * 60 * 30) return null;
       return { ok: o.ok, text: o.text };
     }catch(e){ return null; }
   }
 
   function fetchBalance(){
+    if(mode() === 'platform'){
+      var p = platform();
+      if(!p || !p.isLoggedIn()) return Promise.resolve({ ok:false, text:'未登录平台账号' });
+      return p.ai.quota().then(function(q){
+        var text = '¥ ' + (Number(q && q.balanceYuan) || 0).toFixed(2) +
+          '（' + ((q && q.regionId) || '当前区域') + ' AI 额度）';
+        try{ localStorage.setItem('easi_balance_cache', JSON.stringify({ t:Date.now(), ok:true, text:text, mode:'platform' })); }catch(e){}
+        return { ok:true, text:text };
+      }, function(err){
+        var msg = (err && err.message) || '查询失败';
+        try{ localStorage.setItem('easi_balance_cache', JSON.stringify({ t:Date.now(), ok:false, text:msg, mode:'platform' })); }catch(e){}
+        return { ok:false, text:msg };
+      });
+    }
     var c = get();
     if(!c.key) return Promise.resolve({ ok:false, text:'未配置 API Key' });
     var ctrl = new AbortController();
@@ -80,14 +110,34 @@
       var msg = err && err.name === 'AbortError' ? '查询超时' : ((err && err.message) || '查询失败');
       return { ok:false, text: msg + '（该服务可能不支持余额查询）' };
     }).then(function(r){
-      try{ localStorage.setItem('easi_balance_cache', JSON.stringify({ t:Date.now(), ok:r.ok, text:r.text })); }catch(e){}
+      try{ localStorage.setItem('easi_balance_cache', JSON.stringify({ t:Date.now(), ok:r.ok, text:r.text, mode:'custom' })); }catch(e){}
       clearTimeout(to);
       return r;
     });
   }
 
+  function refreshParentSummary(parentOv){
+    if(!parentOv || !document.body.contains(parentOv)) return;
+    var sub = parentOv.querySelector('#set-api-sub');
+    if(sub) sub.textContent = subtitle();
+    var bal = parentOv.querySelector('#set-balance-sub');
+    if(!bal) return;
+    var cached = cachedBalance();
+    if(cached){
+      bal.textContent = cached.text;
+      bal.style.color = cached.ok ? '#22A64F' : '#c0392b';
+    } else if(mode() === 'platform'){
+      bal.textContent = '平台 AI · 点击「查询」读取区域额度';
+      bal.style.color = '#96a1ac';
+    } else {
+      bal.textContent = get().key ? '未查询' : '未配置 API Key';
+      bal.style.color = '#96a1ac';
+    }
+  }
+
   function open(parentOv){
     var c = get();
+    var selectedMode = mode();
     var presetBtns = PRESETS.map(function(p){
       var on = c.base === p.base ? ' on' : '';
       return '<button class="chip' + on + '" data-p="' + p.id + '">' + p.name + '</button>';
@@ -97,7 +147,25 @@
       cls:'settings-modal',
       content:
         '<div class="set-list">' +
-          '<div class="side-block"><span class="lbl">快速选择服务商</span><div class="chips">' + presetBtns + '</div></div>' +
+          '<div class="side-block"><span class="lbl">AI 来源</span>' +
+            '<div class="chips" id="ai-mode-chips">' +
+              '<button class="chip' + (selectedMode === 'platform' ? ' on' : '') + '" data-mode="platform">' +
+                '<i class="fas fa-coins"></i> 平台 AI 额度</button>' +
+              '<button class="chip' + (selectedMode === 'custom' ? ' on' : '') + '" data-mode="custom">' +
+                '<i class="fas fa-plug"></i> 自定义接口</button>' +
+            '</div>' +
+            '<div class="set-sub" id="ai-mode-sub"></div>' +
+          '</div>' +
+          '<div class="side-block" id="ai-platform-block">' +
+            '<span class="lbl">AgoraIn 平台账号</span>' +
+            '<div class="set-sub" id="ai-platform-state" style="margin-top:2px"></div>' +
+            '<div class="set-sub" id="ai-platform-quota" style="margin-top:2px"></div>' +
+            '<div class="chips" id="ai-platform-actions" style="margin-top:6px">' +
+              '<button class="chip" id="ai-platform-login">登录平台</button>' +
+              '<button class="chip" id="ai-platform-refresh">刷新额度</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="side-block"><span class="lbl">快速选择服务商（自定义接口）</span><div class="chips">' + presetBtns + '</div></div>' +
           '<div class="side-block"><label class="lbl" for="api-base">接口地址（OpenAI 兼容）</label>' +
             '<input class="field" id="api-base" value="' + esc(c.base) + '" placeholder="https://api.deepseek.com">' +
             '<div class="set-sub">可填到 /v1 也可以只填域名，程序会自动补全。</div></div>' +
@@ -112,21 +180,27 @@
             '<span class="set-sub" id="api-status" style="flex:1;margin:0"></span>' +
           '</div>' +
         '</div>' +
-        '<div class="set-hint">默认使用 DeepSeek 官方接口。换成其它服务商时，把接口地址和模型名一起改；支持视觉的模型（如 qwen-vl-max、gpt-4o）才能用「圈选问 AI」。</div>',
+        '<div class="set-hint">平台 AI 使用 AgoraIn 管理面板里配置的模型和当前区域额度，不需要填写 API Key；自定义接口则请求你填写的地址，Key 只保存在本机浏览器。支持视觉的模型（如 qwen-vl-max、gpt-4o）才能用「圈选问 AI」。</div>',
       actions:[
         { id:'cancel', label:'取消', type:'cancel' },
         { id:'save', label:'保存', type:'confirm', callback:function(o){
-            var base = o.querySelector('#api-base').value.trim();
-            var model = o.querySelector('#api-model').value.trim();
-            var key = o.querySelector('#api-key').value.trim();
-            if(!base || !/^https?:\/\//i.test(base)){ EN10.toast('接口地址要以 http(s):// 开头', 'fa-exclamation-triangle'); return; }
-            if(!model){ EN10.toast('请填写模型名称', 'fa-exclamation-triangle'); return; }
-            set({ base:base, model:model, key:key });
-            EN10.closeModal(o);
-            if(parentOv && document.body.contains(parentOv)){
-              var sub = parentOv.querySelector('#set-api-sub');
-              if(sub) sub.textContent = model + ' · ' + base.replace(/^https?:\/\//, '');
+            if(selectedMode === 'platform'){
+              var p = platform();
+              if(!p){ EN10.toast('平台模块未加载', 'fa-exclamation-triangle'); return; }
+              if(!p.isLoggedIn()){ EN10.toast('请先登录平台账号', 'fa-exclamation-triangle'); return; }
+              p.ai.setMode('platform');
+            } else {
+              var base = o.querySelector('#api-base').value.trim();
+              var model = o.querySelector('#api-model').value.trim();
+              var key = o.querySelector('#api-key').value.trim();
+              if(!base || !/^https?:\/\//i.test(base)){ EN10.toast('接口地址要以 http(s):// 开头', 'fa-exclamation-triangle'); return; }
+              if(!model){ EN10.toast('请填写模型名称', 'fa-exclamation-triangle'); return; }
+              set({ base:base, model:model, key:key });
+              var pp = platform();
+              if(pp && pp.ai) pp.ai.setMode('custom');
             }
+            EN10.closeModal(o);
+            refreshParentSummary(parentOv);
             EN10.toast('AI 接口已更新', 'fa-check');
         }}
       ]
@@ -137,17 +211,95 @@
       st.textContent = text;
       st.style.color = ok ? '#22A64F' : (ok === false ? '#c0392b' : '#96a1ac');
     }
+    function refreshModeUI(){
+      var sub = ov.querySelector('#ai-mode-sub');
+      if(sub){
+        sub.textContent = selectedMode === 'platform'
+          ? '使用 AgoraIn 平台的模型配置与当前区域 AI 额度，无需填写 API Key。'
+          : '使用下面填写的 OpenAI 兼容接口与自己的 API Key。';
+      }
+      ov.querySelectorAll('#ai-mode-chips .chip').forEach(function(x){
+        x.classList.toggle('on', x.getAttribute('data-mode') === selectedMode);
+      });
+      var testBtn = ov.querySelector('#api-test');
+      var balBtn = ov.querySelector('#api-bal');
+      if(testBtn) testBtn.textContent = selectedMode === 'platform' ? '平台模式' : '测试连接';
+      if(balBtn) balBtn.textContent = selectedMode === 'platform' ? '刷新额度' : '查询余额';
+    }
+    function refreshPlatformUI(){
+      var p = platform();
+      var stateEl = ov.querySelector('#ai-platform-state');
+      var quotaEl = ov.querySelector('#ai-platform-quota');
+      var loginBtn = ov.querySelector('#ai-platform-login');
+      var refreshBtn = ov.querySelector('#ai-platform-refresh');
+      if(!stateEl || !quotaEl || !loginBtn || !refreshBtn) return;
+      if(!p){
+        stateEl.textContent = '平台模块未加载';
+        quotaEl.textContent = '';
+        loginBtn.style.display = 'none';
+        refreshBtn.style.display = 'none';
+        return;
+      }
+      if(!p.isLoggedIn()){
+        stateEl.textContent = '尚未登录平台账号';
+        quotaEl.textContent = '';
+        loginBtn.textContent = '登录平台';
+        loginBtn.style.display = '';
+        refreshBtn.style.display = 'none';
+        return;
+      }
+      var u = p.user() || {};
+      stateEl.innerHTML = '已登录：<b>' + esc(u.displayName || u.username || '平台账号') + '</b>' +
+        (u.region ? ' · 区域 ' + esc(u.region) : '') +
+        (p.ai.roleAllowed() ? '' : ' · <span style="color:#96a1ac">默认仅管理员/机构负责人，实际以平台校验为准</span>');
+      loginBtn.textContent = '切换账号';
+      loginBtn.style.display = '';
+      refreshBtn.style.display = '';
+      quotaEl.textContent = '正在读取平台 AI 额度…';
+      p.ai.quota().then(function(q){
+        if(!ov.isConnected) return;
+        quotaEl.textContent = '平台 AI 额度：¥ ' + (Number(q && q.balanceYuan) || 0).toFixed(2) +
+          '（' + ((q && q.regionId) || u.region || '当前区域') + '）';
+      }, function(err){
+        if(!ov.isConnected) return;
+        quotaEl.textContent = '额度读取失败：' + ((err && err.message) || '网络异常');
+      });
+    }
+    ov.querySelectorAll('#ai-mode-chips .chip').forEach(function(b){
+      b.onclick = function(){
+        selectedMode = b.getAttribute('data-mode') === 'platform' ? 'platform' : 'custom';
+        refreshModeUI();
+      };
+    });
+    ov.querySelector('#ai-platform-login').onclick = function(){
+      var p = platform();
+      if(!p){ say('平台模块未加载', false); return; }
+      p.login().then(function(){
+        selectedMode = 'platform';
+        refreshModeUI();
+        refreshPlatformUI();
+      }, function(err){
+        if(err && err.code !== 'login_cancelled') say((err && err.message) || '登录失败', false);
+      });
+    };
+    ov.querySelector('#ai-platform-refresh').onclick = function(){ refreshPlatformUI(); };
     ov.querySelectorAll('.chip[data-p]').forEach(function(b){
       b.onclick = function(){
         var p = PRESETS.filter(function(x){ return x.id === b.dataset.p; })[0];
         if(!p) return;
-        ov.querySelectorAll('.chip').forEach(function(x){ x.classList.toggle('on', x === b); });
+        ov.querySelectorAll('.chip[data-p]').forEach(function(x){ x.classList.toggle('on', x === b); });
         ov.querySelector('#api-base').value = p.base;
         ov.querySelector('#api-model').value = p.model;
+        selectedMode = 'custom';
+        refreshModeUI();
         say('已填入 ' + p.name + ' 的默认参数', true);
       };
     });
     ov.querySelector('#api-test').onclick = function(){
+      if(selectedMode === 'platform'){
+        say('平台 AI 在保存后直接使用区域额度，无需测试接口', true);
+        return;
+      }
       var tmp = { base:ov.querySelector('#api-base').value.trim(), model:ov.querySelector('#api-model').value.trim(), key:ov.querySelector('#api-key').value.trim() };
       if(!tmp.key){ say('先填 API Key', false); return; }
       say('正在测试…');
@@ -172,11 +324,24 @@
       });
     };
     ov.querySelector('#api-bal').onclick = function(){
+      if(selectedMode === 'platform'){
+        var p = platform();
+        if(!p || !p.isLoggedIn()){ say('请先登录平台账号', false); return; }
+        say('正在读取平台额度…');
+        p.ai.quota().then(function(q){
+          say('平台 AI 额度 ¥ ' + (Number(q && q.balanceYuan) || 0).toFixed(2), true);
+        }, function(err){
+          say('查询失败：' + ((err && err.message) || '网络异常'), false);
+        });
+        return;
+      }
       var key = ov.querySelector('#api-key').value.trim();
       if(key !== get().key) set({ base:ov.querySelector('#api-base').value, model:ov.querySelector('#api-model').value, key:key });
       say('正在查询余额…');
       fetchBalance().then(function(r){ say((r.ok ? '余额 ' : '') + r.text, r.ok); });
     };
+    refreshModeUI();
+    refreshPlatformUI();
   }
 
   function guide(parentOv){
@@ -198,7 +363,7 @@
           '<div class="guide-step"><span class="gs-n">5</span><div class="gs-c"><b>开始使用</b>' +
             '<p>底栏「AI总结」可总结整块白板；圈选任意区域后点浮动条上的「问AI」，可以让 AI 解释你圈出的题目或图形。</p></div></div>' +
         '</div>' +
-        '<div class="set-hint">Key 只存在本机 localStorage。共享设备上建议用完清理；换服务商时记得同时改接口地址与模型名。</div>',
+        '<div class="set-hint">已经登录 AgoraIn 平台、且账号是管理员/机构负责人时，可直接在「AI 接口」里选择「平台 AI 额度」，无需申请 API Key。自定义接口的 Key 只存在本机 localStorage；共享设备上建议用完清理。</div>',
       actions:[
         { id:'site', label:'打开发放平台', type:'cancel', callback:function(){
             try{ window.open(preset.site, '_blank', 'noopener'); }catch(e){}
@@ -215,12 +380,18 @@
 
   window.EN10AIConfig = {
     open: open, guide: guide, get: get, set: set,
+    mode: mode, subtitle: subtitle,
     fetchBalance: fetchBalance, cachedBalance: cachedBalance
   };
 
   window.EN10AskAI = {
     ask: function(dataUrl){
       if(!dataUrl) return;
+      // 平台 AI 额度 / 自定义 API Key 统一走 EN10.ensureAI，缺凭据时按当前模式引导
+      if(window.EN10 && typeof EN10.ensureAI === 'function'){
+        EN10.ensureAI(function(){ EN10.askImage(dataUrl, '请解释我圈出的这部分内容。'); });
+        return;
+      }
       if(!get().key){
         EN10.openModal({
           title:'还没有配置 AI',

@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/tools.css">
+<link rel="stylesheet" href="css/platform.css">
 </head>
 <body>
 <div id="app">
@@ -39,7 +40,7 @@
 
     <div id="bottom-left">
         <button class="left-fab glass" id="btn-menu" title="菜单"><i class="fas fa-bars"></i></button>
-        <button class="left-fab glass" id="btn-login" title="登录（暂未开放）"><i class="far fa-user-circle"></i></button>
+        <button class="left-fab glass" id="btn-login" title="登录 AgoraIn 平台"><i class="far fa-user-circle"></i></button>
         <button class="left-fab glass" id="btn-camera" title="视频展台"><i class="fas fa-camera"></i></button>
         <button class="left-fab glass" id="btn-exit-file" style="display:none" title="返回白板"><i class="fas fa-arrow-left"></i></button>
         <button class="left-fab glass" id="btn-freeze" title="冻结画面（可在上面批注）"><i class="fas fa-snowflake"></i></button>
@@ -50,6 +51,7 @@
         <button class="menu-item" data-m="export"><i class="fas fa-file-export"></i>导出图片</button>
         <button class="menu-item" data-m="prep"><i class="fas fa-archive"></i><span id="menu-prep-label">返回备课</span></button>
         <button class="menu-item" data-m="ppt"><i class="fas fa-folder-open"></i>打开文件</button>
+        <button class="menu-item" data-m="library"><i class="fas fa-cloud"></i>平台资源库</button>
         <button class="menu-item hidden" id="menu-exit-ppt" data-m="exit-ppt"><i class="fas fa-arrow-left"></i>返回白板</button>
         <button class="menu-item" data-m="settings"><i class="fas fa-cog"></i>设置</button>
         <button class="menu-item menu-exit" data-m="exit-app"><span class="exit-x"><i class="fas fa-times"></i></span><span>关闭白板并退出登录</span></button>
@@ -153,6 +155,8 @@ window.MathJax = { tex:{ inlineMath:[['$','$'],['\\(','\\)']] }, svg:{ fontCache
 <script src="vendor/mathjax-tex-svg.js"></script>
 <script src="js/config.js"></script>
 <script src="js/app.js"></script>
+<script src="js/features/platform.js"></script>
+<script src="js/features/resource-library.js"></script>
 <script src="js/features/ppt-ext.js"></script>
 <script src="js/features/icons.js"></script>
 <script src="js/features/tiles.js"></script>

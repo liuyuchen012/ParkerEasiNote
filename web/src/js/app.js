@@ -2341,6 +2341,101 @@ function aiEndpoint(kind){
     return base + (hasV1 ? '' : '/v1') + '/chat/completions';
 }
 
+/* ===== AgoraIn 平台 AI 额度 / 自定义接口 双模式 =====
+   模式存 localStorage（easi_ai_mode）；未显式选择时，登录了且有平台 AI 角色的账号默认走平台额度。
+   平台调用链：平台 JWT → /api/v4/dsh/session 换短时令牌 → /api/v4/dsh/model/v1/chat/completions，
+   由平台按区域额度结算；自定义接口仍走原来的 OpenAI 兼容地址。 */
+function aiProvider(){
+    if(window.EN10Platform && window.EN10Platform.ai) return window.EN10Platform.ai.mode();
+    return 'custom';
+}
+function aiIsPlatform(){ return aiProvider() === 'platform'; }
+function aiReady(){
+    if(aiIsPlatform()) return !!(window.EN10Platform && window.EN10Platform.ai.isAvailable());
+    return !!aiCfg().key;
+}
+function aiRequest(messages, opts){
+    opts = opts || {};
+    if(aiIsPlatform()){
+        if(!window.EN10Platform) return Promise.reject(new Error('平台接入模块未加载'));
+        return window.EN10Platform.ai.chat(messages, opts).then(function(r){
+            return { text: r.text || '', raw: r.raw || null, model: r.model || '' };
+        });
+    }
+    var cfg = aiCfg();
+    if(!cfg.key) return Promise.reject(new Error('还没有配置 API Key'));
+    return fetch(aiEndpoint('chat'), {
+        method:'POST',
+        signal: opts.signal,
+        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + cfg.key },
+        body: JSON.stringify(opts.rawBody || {
+            model: cfg.model,
+            messages: messages,
+            temperature: opts.temperature != null ? opts.temperature : 0.7
+        })
+    }).then(function(res){
+        return res.text().then(function(txt){
+            if(!res.ok){
+                var msg = 'HTTP ' + res.status;
+                try{ var j = JSON.parse(txt); msg = (j.error && (j.error.message || j.error.type)) || msg; }catch(e){}
+                throw new Error(msg);
+            }
+            var data = {};
+            try{ data = JSON.parse(txt); }catch(e){ throw new Error('返回内容不是合法 JSON'); }
+            var text = data && data.choices && data.choices[0] && data.choices[0].message
+                ? (data.choices[0].message.content || '') : '';
+            return { text: text, raw: data, model: cfg.model };
+        });
+    });
+}
+function showAIUnavailable(msg, onReady){
+    var p = window.EN10Platform;
+    var actions = [];
+    if(p){
+        actions.push({ id:'login', label:'登录 / 切换平台账号', type:'cancel', callback:function(o){
+            closeModal(o);
+            p.login().then(function(){
+                if(EN10Platform.ai.mode() === 'platform' && EN10Platform.ai.isAvailable() && typeof onReady === 'function') onReady();
+            }, function(err){
+                if(err && err.code !== 'login_cancelled') toast((err && err.message) || '登录失败', 'fa-exclamation-triangle');
+            });
+        }});
+    }
+    actions.push({ id:'key', label:'配置自己的 API Key', type:'confirm', callback:function(o){
+        closeModal(o);
+        if(p && p.ai) p.ai.setMode('custom');
+        showAPIKeyModal(typeof onReady === 'function' ? onReady : function(){});
+    }});
+    actions.push({ id:'close', label:'关闭', type:'cancel' });
+    openModal({
+        title:'平台 AI 暂不可用',
+        content:'<div style="font-size:13px;line-height:1.8;color:#444;text-align:left">' +
+            escapeHtml(msg || '当前账号无法使用平台 AI 额度') +
+            '<br><span style="color:#8a9690;font-size:12px">平台 AI 消耗当前区域的 AI 额度；也可以切换成自己的 OpenAI 兼容接口。</span></div>',
+        actions: actions
+    });
+}
+/* 统一入口：平台模式先确保登录/权限；自定义模式缺 Key 时弹原有配置窗 */
+function ensureAI(onReady){
+    var cb = typeof onReady === 'function' ? onReady : function(){};
+    if(aiIsPlatform()){
+        var p = window.EN10Platform;
+        if(!p){ showAIUnavailable('平台接入模块未加载', cb); return; }
+        // 已登录就交给平台服务端判断角色权限；本地只负责确保有登录态
+        if(p.ai.isAvailable()){ cb(); return; }
+        p.login().then(function(){
+            if(p.ai.mode() === 'platform' && p.ai.isAvailable()) cb();
+            else showAIUnavailable('平台 AI 暂不可用，请检查平台登录状态', cb);
+        }, function(err){
+            if(err && err.code === 'login_cancelled') return;
+            showAIUnavailable((err && err.message) || '登录平台失败', cb);
+        });
+        return;
+    }
+    if(aiCfg().key){ cb(); return; }
+    showAPIKeyModal(cb);
+}
+
 function startAI(){
     if(S.summarizing) return;
     const now = Date.now();
@@ -2348,11 +2443,7 @@ function startAI(){
         toast('请等待 '+Math.ceil((10000-(now-S.lastSummary))/1000)+' 秒后再试','fa-clock');
         return;
     }
-    if(!S.apiKey){
-        showAPIKeyModal();
-        return;
-    }
-    doAI();
+    ensureAI(doAI);
 }
 
 function showAPIKeyModal(onReady){
@@ -2364,7 +2455,8 @@ function showAPIKeyModal(onReady){
                 '<input type="password" id="api-suffix" class="api-input" maxlength="6" placeholder="输入后6位" autocomplete="off">' +
             '</div>' +
             '<div class="api-hint">我的 API Key 前缀: sk-677be0605b63495daa9bb5a5f6</div>' +
-            '<span class="api-link" id="use-own">用我自己的 API Key</span>',
+            '<span class="api-link" id="use-own">用我自己的 API Key</span>' +
+            '<span class="api-link" id="use-platform-ai" style="margin-top:8px">使用 AgoraIn 平台 AI 额度</span>',
         actions:[
             { id:'cancel', label:'取消', type:'cancel' },
             { id:'ok', label:'确定', type:'confirm', callback:function(o){
@@ -2377,6 +2469,24 @@ function showAPIKeyModal(onReady){
             }}
         ]
     });
+    var platformLink = ov.querySelector('#use-platform-ai');
+    if(platformLink){
+        platformLink.onclick = function(e){
+            e.stopPropagation();
+            closeModal(ov);
+            var p = window.EN10Platform;
+            if(!p || !p.ai){ toast('平台模块未加载', 'fa-exclamation-triangle'); return; }
+            var afterLogin = function(){
+                p.ai.setMode('platform');
+                if(p.ai.isAvailable()){ done(); return; }
+                showAIUnavailable('平台 AI 暂不可用，请检查平台登录状态', done);
+            };
+            if(p.isLoggedIn()){ afterLogin(); return; }
+            p.login().then(afterLogin, function(err){
+                if(err && err.code !== 'login_cancelled') toast((err && err.message) || '登录平台失败', 'fa-exclamation-triangle');
+            });
+        };
+    }
     ov.querySelector('#use-own').onclick = function(e){
         e.stopPropagation();
         closeModal(ov);
@@ -2458,28 +2568,14 @@ function doAI(){
     tc.drawImage(D.canvas, 0, 0);
     const dataUrl = tmp.toDataURL('image/jpeg', 0.8);
 
-    fetch(aiEndpoint('chat'), {
-        method:'POST',
-        signal: ctrl.signal,
-        headers:{
-            'Content-Type':'application/json',
-            'Authorization':'Bearer ' + aiCfg().key
-        },
-        body: JSON.stringify({
-            model: aiCfg().model,
-            messages:[
-                { role:'system', content:'你是一个白板内容总结助手，需要帮用户总结图片中白板上留下来的内容。请忽略纯色背景。' },
-                { role:'user', content:[
-                    { type:'text', text:'请总结这张白板图片中的内容。' },
-                    { type:'image_url', image_url:{ url:dataUrl } }
-                ]}
-            ]
-        })
-    }).then(function(res){
-        if(!res.ok) throw new Error('API 请求失败: ' + res.status);
-        return res.json();
-    }).then(function(data){
-        const text = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '（无返回内容）';
+    aiRequest([
+        { role:'system', content:'你是一个白板内容总结助手，需要帮用户总结图片中白板上留下来的内容。请忽略纯色背景。' },
+        { role:'user', content:[
+            { type:'text', text:'请总结这张白板图片中的内容。' },
+            { type:'image_url', image_url:{ url:dataUrl } }
+        ]}
+    ], { signal: ctrl.signal }).then(function(result){
+        const text = (result && result.text) || '（无返回内容）';
         D.aiLoading.style.display='none';
         S.summarizing=false;
         stopAura();
@@ -2508,9 +2604,12 @@ function doAI(){
         S.summarizing=false;
         stopAura();
         if(err.name==='AbortError'){ toast('已停止总结','fa-stop'); return; }
+        var hint = aiIsPlatform()
+            ? '请检查平台登录状态、当前区域的 AI 额度与网络连接'
+            : '请检查 API Key 与网络连接';
         openModal({
             title:'总结失败',
-            content:'<div style="color:#c00;font-size:13px;">'+escapeHtml(err.message || '网络或API错误')+'</div><div style="color:#999;font-size:12px;margin-top:8px;">请检查API Key与网络连接</div>',
+            content:'<div style="color:#c00;font-size:13px;">'+escapeHtml(err.message || '网络或API错误')+'</div><div style="color:#999;font-size:12px;margin-top:8px;">'+hint+'</div>',
             actions:[{ id:'close', label:'关闭', type:'confirm' }]
         });
     });
@@ -2630,11 +2729,7 @@ function sendChat(){
     var text = (ta.value || '').trim();
     if(!text && !chatState.pendingImage) return;
     if(!text) text = '请解释我圈出的这部分内容。';
-    if(!aiCfg().key){
-        showAPIKeyModal(function(){ doSendChat(text, chatState.pendingImage); });
-        return;
-    }
-    doSendChat(text, chatState.pendingImage);
+    ensureAI(function(){ doSendChat(text, chatState.pendingImage); });
 }
 
 function doSendChat(text, image){
@@ -2672,16 +2767,8 @@ function doSendChat(text, image){
     var ctrl = new AbortController();
     chatState.ctrl = ctrl;
 
-    fetch(aiEndpoint('chat'), {
-        method:'POST',
-        signal: ctrl.signal,
-        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + aiCfg().key },
-        body: JSON.stringify({ model: aiCfg().model, messages: msgs })
-    }).then(function(res){
-        if(!res.ok) throw new Error('请求失败: ' + res.status);
-        return res.json();
-    }).then(function(data){
-        var text2 = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
+    aiRequest(msgs, { signal: ctrl.signal }).then(function(result){
+        var text2 = (result && result.text) || '';
         if(!text2) throw new Error('没有返回内容');
         if(bubble && bubble.isConnected){ bubble.innerHTML = renderMarkdown(text2); mathify(bubble); }
         else if(chatState.ov){ var nb = chatBubble('ai', renderMarkdown(text2)); mathify(nb); }
@@ -2691,9 +2778,17 @@ function doSendChat(text, image){
         if(err && err.name === 'AbortError') return;
         if(bubble && bubble.isConnected){
             bubble.className = 'chat-bubble err';
-            var extra = /image|vision|multimodal|content|400/i.test(String(err.message||''))
-                ? '<br>当前模型可能不支持图片输入，可在「设置 → AI 接口」里换成支持视觉的模型（如 qwen-vl、gpt-4o）。'
-                : '<br>请检查 API Key、接口地址或网络后重试。';
+            var looksLikeVision = /image|vision|multimodal|content|400/i.test(String(err.message||''));
+            var extra;
+            if(aiIsPlatform()){
+                extra = looksLikeVision
+                    ? '<br>平台可能尚未配置视觉模型，或当前模型不支持图片输入；请在 AgoraIn 管理面板「AI 设置」里检查视觉模型。'
+                    : '<br>请检查平台登录状态、当前区域的 AI 额度和网络后重试。';
+            } else {
+                extra = looksLikeVision
+                    ? '<br>当前模型可能不支持图片输入，可在「设置 → AI 接口」里换成支持视觉的模型（如 qwen-vl、gpt-4o）。'
+                    : '<br>请检查 API Key、接口地址或网络后重试。';
+            }
             bubble.innerHTML = '请求失败：' + escapeHtml(err.message || '网络异常') + extra;
         }
         /* 失败的那一句不留在上下文里，重发时不会被重复带入 */
@@ -4849,6 +4944,10 @@ D.leftMenu.querySelectorAll('.menu-item').forEach(function(item){
             else enterPrep();
         }
         else if(m==='ppt') openFileDialog();
+        else if(m==='library'){
+            if(window.EN10ResourceLibrary) window.EN10ResourceLibrary.open();
+            else toast('资源库模块未加载', 'fa-exclamation-triangle');
+        }
         else if(m==='exit-ppt') exitFileMode(false);
         else if(m==='settings') showSettings();
         else if(m==='exit-app') confirmExitApp();
@@ -4861,10 +4960,38 @@ document.addEventListener('click', function(e){
 });
 
 var loginBtn = $('btn-login');
+function syncPlatformLoginBtn(){
+    if(!loginBtn) return;
+    var p = window.EN10Platform;
+    if(!p) return;
+    if(p.isLoggedIn()){
+        var u = p.user() || {};
+        loginBtn.title = '平台账号：' + (u.displayName || u.username || '已登录') + '（点击管理）';
+        loginBtn.innerHTML = '<i class="fas fa-user-circle"></i>';
+    } else {
+        loginBtn.title = '登录 AgoraIn 平台';
+        loginBtn.innerHTML = '<i class="far fa-user-circle"></i>';
+    }
+}
 if(loginBtn) loginBtn.onclick = function(e){
     e.stopPropagation();
-    toast('登录功能正在接入，敬请期待', 'fa-user-circle');
+    if(window.EN10Platform && window.EN10Platform.openAccount){
+        window.EN10Platform.openAccount().catch(function(err){
+            if(err && err.code !== 'login_cancelled') toast((err && err.message) || '登录失败', 'fa-exclamation-triangle');
+        });
+    } else {
+        toast('平台模块未加载', 'fa-exclamation-triangle');
+    }
 };
+function bindPlatformLoginBtn(){
+    if(!window.EN10Platform || window.__EN10PlatformBound) return;
+    window.__EN10PlatformBound = true;
+    window.EN10Platform.onStateChange(syncPlatformLoginBtn);
+    syncPlatformLoginBtn();
+}
+if(window.EN10Platform) bindPlatformLoginBtn();
+else if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindPlatformLoginBtn);
+else setTimeout(bindPlatformLoginBtn, 0);
 var exitFileBtn = $('btn-exit-file');
 if(exitFileBtn) exitFileBtn.onclick = function(){
     if(S.mode === 'ppt' || S.mode === 'doc') exitFileMode(false);
@@ -5004,6 +5131,9 @@ function doExitApp(){
         localStorage.removeItem('easinote_user');
         localStorage.removeItem('easinote_userinfo');
     }catch(e){}
+    if(window.EN10Platform && typeof window.EN10Platform.logout === 'function'){
+        try{ window.EN10Platform.logout(); }catch(e){}
+    }
 
     /* 有原生壳（EXE / APK）时交给它关；没有就老老实实关标签页 */
     try{ if(callNativeExit()) return; }catch(e){}
@@ -5193,7 +5323,7 @@ function showSettings(){
                 '</div>' +
                 '<div class="set-row">' +
                     '<div class="set-label"><span>AI 接口</span>' +
-                        '<span class="set-sub" id="set-api-sub">默认 DeepSeek · 可换成任意 OpenAI 兼容接口</span>' +
+                        '<span class="set-sub" id="set-api-sub">平台 AI 额度 · 或自定义 OpenAI 兼容接口</span>' +
                     '</div>' +
                     '<button class="set-btn" id="set-api">配置</button>' +
                 '</div>' +
@@ -5204,8 +5334,8 @@ function showSettings(){
                     '<button class="set-btn" id="set-balance">查询</button>' +
                 '</div>' +
                 '<div class="set-row">' +
-                    '<div class="set-label"><span>API 使用教程</span>' +
-                        '<span class="set-sub">注册开放平台 → 新建 API Key → 填入白板</span>' +
+                    '<div class="set-label"><span>AI 使用说明</span>' +
+                        '<span class="set-sub">平台 AI 额度 · 或自定义 API Key</span>' +
                     '</div>' +
                     '<button class="set-btn" id="set-api-guide">查看</button>' +
                 '</div>' +
@@ -5362,12 +5492,17 @@ function showSettings(){
         var sub = ov.querySelector('#set-api-sub');
         var bal = ov.querySelector('#set-balance-sub');
         if(sub && window.EN10AIConfig){
-            var c = window.EN10AIConfig.get();
-            sub.textContent = c.model + ' · ' + c.base.replace(/^https?:\/\//,'');
+            sub.textContent = window.EN10AIConfig.subtitle
+                ? window.EN10AIConfig.subtitle()
+                : (window.EN10AIConfig.get().model + ' · ' + window.EN10AIConfig.get().base.replace(/^https?:\/\//,''));
         }
         if(bal && window.EN10AIConfig){
             var cached = window.EN10AIConfig.cachedBalance();
             if(cached){ bal.textContent = cached.text; bal.style.color = cached.ok ? '#22A64F' : '#c0392b'; }
+            else if(window.EN10AIConfig.mode && window.EN10AIConfig.mode() === 'platform'){
+                bal.textContent = '平台 AI · 点击「查询」读取区域额度';
+                bal.style.color = '#96a1ac';
+            }
             else if(!window.EN10AIConfig.get().key){ bal.textContent = '未配置 API Key'; }
         }
     })();
@@ -7569,30 +7704,8 @@ function insertImageEl(src, w, h, opts){
 
 function aiChatRequest(messages, opts){
     opts = opts || {};
-    var cfg = aiCfg();
-    if(!cfg.key) return Promise.reject(new Error('还没有配置 API Key'));
-    return fetch(aiEndpoint('chat'), {
-        method:'POST',
-        signal: opts.signal,
-        headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer ' + cfg.key },
-        body: JSON.stringify(opts.rawBody || {
-            model: cfg.model,
-            messages: messages,
-            temperature: opts.temperature != null ? opts.temperature : 0.7
-        })
-    }).then(function(res){
-        return res.text().then(function(txt){
-            if(!res.ok){
-                var msg = 'HTTP ' + res.status;
-                try{ var j = JSON.parse(txt); msg = (j.error && (j.error.message || j.error.type)) || msg; }catch(e){}
-                throw new Error(msg);
-            }
-            var data = {};
-            try{ data = JSON.parse(txt); }catch(e){ throw new Error('返回内容不是合法 JSON'); }
-            var text = data && data.choices && data.choices[0] && data.choices[0].message
-                ? (data.choices[0].message.content || '') : '';
-            return { text: text, raw: data };
-        });
+    return aiRequest(messages, opts).then(function(r){
+        return { text: r.text || '', raw: r.raw || null };
     });
 }
 
@@ -7644,6 +7757,14 @@ window.EN10 = {
     escapeHtml: escapeHtml,
     renderMarkdown: renderMarkdown,
     insertImage: insertImageEl,
+    insertImageFile: insertImageFile,
+    openAnyFile: openAnyFile,
+    importPdf: importPDF,
+    /* AI：平台额度 / 自定义接口双模式 */
+    aiMode: aiProvider,
+    aiReady: aiReady,
+    aiRequest: aiRequest,
+    ensureAI: ensureAI,
     /* 新增白板页（视频展台拍照后落到新页用）；PPT / 文档模式没有页的概念，返回 -1 */
     addPage: function(bg){
         if(S.mode === 'ppt' || S.mode === 'doc'){

@@ -47,6 +47,8 @@
     if(typeof window.EN10Tiles === 'undefined') missing.push('js/features/tiles.js');
     if(typeof window.EN10TTS === 'undefined') missing.push('js/features/tts.js');
     if(typeof window.PPTExt === 'undefined') missing.push('js/features/ppt-ext.js');
+    if(typeof window.EN10Platform === 'undefined') missing.push('js/features/platform.js');
+    if(typeof window.EN10ResourceLibrary === 'undefined') missing.push('js/features/resource-library.js');
     if(!hasCss()) missing.push('css/*.css');
   }
 
