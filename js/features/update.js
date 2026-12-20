@@ -74,7 +74,7 @@
       cls:'update-modal',
       content:
         '<div class="update-head">' +
-          '<img src="assets/img/favicon.svg" alt="">' +
+          '<img src="assets/img/logo.png" alt="">' +
           '<div><h4>发现新版本 ' + esc(info.version) + '</h4>' +
             '<p>当前 ' + esc(C.version) + ' · 更新于 ' + esc(info.date || '') + '</p></div>' +
           '<span class="ver-badge" style="margin-left:auto"><i class="fas fa-arrow-up"></i>NEW</span>' +

@@ -24,7 +24,7 @@
           /* 图标与名称单独一行：以前 tag 也塞在文字块里，文字块比图标高一倍，
              align-items:center 把图标压到两行中间，看着就是“错位”。 */
           '<div class="about-logo-row">' +
-            '<img class="about-logo" src="assets/img/favicon.svg" alt="ParkerEasiNote10">' +
+            '<img class="about-logo" src="assets/img/logo.png" alt="ParkerEasiNote10">' +
             '<div class="about-name">Parker<span>EasiNote10</span></div>' +
           '</div>' +
           '<div class="about-tag">' + esc(C.cnName || '快捷白板') + ' · ' + esc(C.slogan || '') + '</div>' +

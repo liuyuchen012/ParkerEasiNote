@@ -372,7 +372,7 @@
       '<div class="sp-modal">' +
         '<div class="sp-top">' +
           '<div class="sp-brand">' +
-            '<img class="sp-logo" src="assets/img/favicon.svg" alt="ParkerEasiNote">' +
+            '<img class="sp-logo" src="assets/img/logo-pn.png" alt="ParkerEasiNote">' +
             '<span class="sp-title">ParkerEasiNote</span>' +
           '</div>' +
           '<button class="sp-login" title="登录 AgoraIn 平台"><i class="far fa-user-circle"></i><span>登录</span></button>' +

@@ -76,7 +76,7 @@ ParkerEasiNote10（原名「快捷白板10」）是一个**离线优先的课堂
 
 - **启动页新增资源库入口**：新建板书 / 打开课件 / 打开文档 / 视频展台 / **资源库** 五张卡；登录按钮显示 AgoraIn 账号，点击可管理账号或退出。左侧菜单也加了「平台资源库」，开启「启动时默认新建板书」时仍能进入。
 - **登录走生产聚合登录**：默认用 AgoraIn 统一登录的主站入口 `https://agorain.615mc.cn/sso/login?embed=1`（iframe + `postMessage` 取回平台 JWT），后台仍是 `auth.615mc.cn` 聚合登录服务；不内嵌服务端、不另建账号，令牌只保存在本机浏览器。平台来源校验只放行主站来源，直连 `auth.615mc.cn` 会报「来源校验失败」，所以默认走主站 `/sso` 路径；如要直连，需要平台侧把 `auth.615mc.cn` 加入允许来源。主站 API 固定指向 `https://agorain.615mc.cn`，可在 `js/config.js` 的 `platform` 段修改。
-- **品牌标识**：启动页、关于页、资源库、登录弹窗和浏览器 favicon 统一使用新的 `assets/img/favicon.svg`（首帧即可显示，保留波浪 / 对勾动效；`logo.png` / `logo-pn.png` 同步换成新版作为 PNG 兜底）。
+- **品牌标识**：只把 AgoraIn 登录页的 logo 换成 `assets/img/favicon.svg`（首帧即可显示，保留波浪 / 对勾动效）；启动页、关于页、更新弹窗、资源库顶栏和浏览器 favicon 继续使用原来的 `logo.png` / `logo-pn.png`，未改。
 - **资源库页面**：接入 AgoraIn 最新网盘式资源库（`/api/v4/drive`），支持文件夹树、面包屑、全局搜索、资源类型 / 学科筛选、最近更新 / 名称 / 大小排序、卡片 / 列表视图、图片与 PDF / Office 首屏缩略图，以及 AI 额度显示。
 - **多资源库连接**：顶栏「连接」可在 AgoraIn 资源库与外部 WebDAV 资源库之间切换；外部 WebDAV 支持 NAS / Nextcloud / Alist 等标准 WebDAV 服务。未登录 AgoraIn 也可以直接使用已保存的 WebDAV 资源库；目标服务需要允许 CORS（PROPFIND / GET / PUT / DELETE 及 Authorization、Depth 头）。
 - **上传与删除**：AgoraIn 与 WebDAV 资源库都支持上传文件到当前文件夹、删除文件 / 文件夹（删除不可恢复）；AgoraIn 上传走 `/api/v4/resources/content` 流式接口，删除走 `/api/v4/drive/items/{id}`。
@@ -845,9 +845,9 @@ ParkerEasiNote10/
 ├── LICENSE
 ├── version.json               版本与更新说明
 ├── assets/
-│   ├── img/favicon.svg        品牌标识（矢量，含动效；favicon / 启动页 / 关于页 / 登录）
-│   ├── img/logo.png           品牌标识 PNG 兜底
-│   ├── img/logo-pn.png        兼容旧引用的同款 PNG
+│   ├── img/favicon.svg        AgoraIn 登录页标识
+│   ├── img/logo.png           白板主标识（关于页 / 更新弹窗 / 浏览器 favicon）
+│   ├── img/logo-pn.png        启动页 / 资源库顶栏方形标识
 │   ├── avatars/               关于页团队头像
 │   ├── fonts/PatrickHand.ttf  四线三格手写体
 │   └── piano/                 88 键钢琴采样（A0–C8，缺省走合成音色）
@@ -1049,7 +1049,7 @@ ParkerEasiNote10/
 
 ### 换品牌
 
-1. 替换 `assets/img/favicon.svg`（启动页 / 关于页 / 资源库 / 登录弹窗 / favicon）、`assets/img/logo.png` 与 `logo-pn.png`（PNG 兜底 / 旧引用），以及 `assets/avatars/*`；
+1. 替换 `assets/img/logo.png`（关于页 / 更新弹窗 / 浏览器图标）与 `assets/img/logo-pn.png`（启动页 / 资源库顶栏），以及 `assets/avatars/*`；AgoraIn 登录页标识单独在 `assets/img/favicon.svg`，只想改登录页 logo 时只换它即可；
 2. 改 `js/config.js` 的 `name / cnName / slogan / website / repo`；
 3. 改 `index.html` 的 `<title>` 与 `theme-color`；
 4. 改 `css/tokens.css` 的 `--brand-*` 与 `--board`（板面底色）。
