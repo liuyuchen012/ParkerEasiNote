@@ -5279,9 +5279,9 @@ function showSettings(){
                     '<div class="set-row-top"><span>板书背景</span><b class="set-val" id="set-theme-val">' +
                         ({ 'default':'默认', black:'黑', white:'白' }[S.theme] || '默认') + '</b></div>' +
                     '<div class="theme-pick" id="set-theme">' +
-                        '<button data-t="default" class="tp' + (S.theme === 'default' ? ' on' : '') + '"><span class="tp-sw tp-def"></span>默认</button>' +
-                        '<button data-t="black" class="tp' + (S.theme === 'black' ? ' on' : '') + '"><span class="tp-sw tp-black"></span>黑</button>' +
-                        '<button data-t="white" class="tp' + (S.theme === 'white' ? ' on' : '') + '"><span class="tp-sw tp-white"></span>白</button>' +
+                        '<button data-t="default" class="theme-btn' + (S.theme === 'default' ? ' on' : '') + '"><span class="theme-sw theme-def"></span>默认</button>' +
+                        '<button data-t="black" class="theme-btn' + (S.theme === 'black' ? ' on' : '') + '"><span class="theme-sw theme-black"></span>黑</button>' +
+                        '<button data-t="white" class="theme-btn' + (S.theme === 'white' ? ' on' : '') + '"><span class="theme-sw theme-white"></span>白</button>' +
                     '</div>' +
                 '</div>' +
                 '<div class="set-row col">' +
@@ -5346,12 +5346,12 @@ function showSettings(){
 
     /* ---- 板书背景 ---- */
     var themeVal = ov.querySelector('#set-theme-val');
-    ov.querySelectorAll('#set-theme .tp').forEach(function(btn){
+    ov.querySelectorAll('#set-theme .theme-btn').forEach(function(btn){
         btn.onclick = function(ev){
             ev.stopPropagation();
             var t = btn.getAttribute('data-t');
             setTheme(t);
-            ov.querySelectorAll('#set-theme .tp').forEach(function(b){ b.classList.remove('on'); });
+            ov.querySelectorAll('#set-theme .theme-btn').forEach(function(b){ b.classList.remove('on'); });
             btn.classList.add('on');
             themeVal.textContent = ({ 'default':'默认', black:'黑', white:'白' }[t] || '默认');
             toast('背景已切换为' + themeVal.textContent, 'fa-palette');
