@@ -216,6 +216,7 @@ Pages 发布复用仓库原版的 [`sync-web.yml`](.github/workflows/sync-web.ym
 - 原版 `desktop-build` / `mobile-build` / `verify-build` / `tools` 打包源码保留在 `test`；
 - 推送 `test` 会自动触发 5 个 `build-*.yml`，产物在对应 run 的 **Artifacts**；
 - `build.yml` 是统一编排入口：已去掉原仓库的 PR_BOT 应用密钥依赖，改用仓库自带 `GITHUB_TOKEN`（需要 `actions: write`）；在 Actions 手动运行并选择 `platform` 即可；
+- 在 `build.yml` 填写 `tag` 时，Release 不存在会自动创建，五个平台产物（含单文件 HTML）会一起上传到 Releases；留空则只上传 Artifacts；
 - `main` 只负责 GitHub Pages，`test` 只负责版本打包，推 `test` 不会覆盖 Pages。
 
 ### 第一次打开建议做四件事
@@ -720,7 +721,7 @@ src/img_1.png         图片独立成文件，不塞 base64
 - 所有第三方库都在 `vendor/`，没有任何 CDN 引用；
 - ZIP 读写优先用 JSZip；缺失时回落到内置 `MiniZip`（store 写入 + 浏览器 `DecompressionStream` 解压），两者都不可用时明确报错而不是静默失败；
 - 启动自检只把**明确的 404** 判为文件缺失，超时、被拦、权限问题一律当「未知」，避免断网时误报「请到官网下载最新版」；
-- 更新检查：`file://`、离线、24 小时内查过都直接跳过；GitHub API 超时就退回 `version.json`；失败完全静默。
+- 更新检查：`file://`、离线、24 小时内查过都直接跳过；优先查 AgoraIn 生产更新接口，同时用公开加速地址查 GitHub Releases 和 `version.json`，取版本最高的结果；失败完全静默。
 
 ### 5.13 人脸模型为什么能脱离服务器
 
@@ -1031,7 +1032,8 @@ ParkerEasiNote10/
 | `name / shortName / cnName` | 标题与关于页名称 |
 | `version / kernel / build` | 版本号（`version.json` 需同步） |
 | `slogan` | 标语 |
-| `website / github / repo / qq` | 关于页链接、更新检查仓库、交流群 |
+| `website / github / repo / qq` | 关于页链接、版本中心仓库、交流群 |
+| `update.server / product / githubProxy` | AgoraIn 生产更新接口（`/api/v4/client-update`，`product=parker`）、产品标识、GitHub 公开加速前缀（默认 `https://gh-proxy.com/`） |
 | `team[]` | 关于页成员（`name / role / avatar`），顺序即展示顺序；10 人排两排五列，手机竖屏自动 2 列 5 排 |
 | `ai.base / model` | 自定义 AI 默认接口，用户可在设置里覆盖 |
 | `platform.enabled / base / ssoUrl` | AgoraIn 平台接入开关、主站 API 基址（生产 `https://agorain.615mc.cn`）、统一登录页（生产 `https://agorain.615mc.cn/sso/login?embed=1`，后端为 `auth.615mc.cn` 聚合登录；直连 auth 域名会被来源校验拒绝） |
@@ -1039,9 +1041,9 @@ ParkerEasiNote10/
 ### 7.6 版本与更新
 
 - `version.json` 是更新检查的数据源，字段 `version / date / notes`；
-- 启动约 2.5 s 后静默查 GitHub Releases 最新版，失败退回 `version.json`；
-- 只有本地版本低于远端才提示；`file://`、离线、24 小时内查过都跳过；
-- 发版时同步改 `js/config.js` 与 `version.json`，并打 tag。
+- 启动约 2.5 s 后静默查询两个来源：AgoraIn 生产更新接口（`POST https://agorain.615mc.cn/api/v4/client-update`，`product=parker`）与 GitHub Releases（`repo`，经 `https://gh-proxy.com/` 公开加速），再用加速后的 `raw version.json` 兜底；
+- 各来源中取版本最高者；只有本地版本低于远端才提示；`file://`、离线、24 小时内查过都跳过；
+- 发版时同步改 `js/config.js` 与 `version.json`，并打 tag；在 Actions 手动运行 `build` 并填写 tag 会自动创建 Release、上传五平台产物（含 HTML）。
 
 ### 7.7 代码约定
 
@@ -1066,7 +1068,7 @@ ParkerEasiNote10/
 
 ### 去掉更新检查
 
-删除 `index.html` 里的 `js/features/update.js`，或把 `config.js` 的 `repo` 留空。
+删除 `index.html` 里的 `js/features/update.js`，或把 `config.js` 的 `repo` 与 `update.server` 都留空（两者都为空时不再发更新请求）。
 
 ### 内网离线包
 
