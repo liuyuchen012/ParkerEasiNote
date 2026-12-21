@@ -1,6 +1,7 @@
 /* ============================================================
-   启动静默检查更新（GitHub Releases）
-   查询失败 / 没有新版本 → 完全不打扰
+   启动静默检查更新
+   优先走 AgoraIn 生产更新接口；同时用公开加速地址查询 GitHub Releases
+   作为备用。任何一个源失败都不打扰用户，只有确认有新版本才弹窗。
    ============================================================ */
 (function(){
   var checking = false;
@@ -17,28 +18,126 @@
     return 0;
   }
 
-  function getJSON(url, ms){
+  function requestJSON(url, ms, options){
     var ctrl = new AbortController();
-    var to = setTimeout(function(){ ctrl.abort(); }, ms || 6500);
-    return fetch(url, {
-      signal: ctrl.signal,
-      cache: 'no-store',
-      headers: { 'Accept': 'application/vnd.github+json' }
-    }).then(function(res){
+    var to = setTimeout(function(){ ctrl.abort(); }, ms || 8000);
+    options = options || {};
+    var headers = { 'Accept': 'application/vnd.github+json' };
+    if(options.body) headers['Content-Type'] = 'application/json';
+    var init = { signal: ctrl.signal, cache: 'no-store', headers: headers };
+    if(options.method) init.method = options.method;
+    if(options.body) init.body = options.body;
+    return fetch(url, init).then(function(res){
       clearTimeout(to);
       if(!res.ok) throw new Error('HTTP ' + res.status);
       return res.json();
     }).catch(function(e){ clearTimeout(to); throw e; });
   }
 
-  function query(){
+  function getJSON(url, ms){ return requestJSON(url, ms); }
+  function postJSON(url, body, ms){
+    return requestJSON(url, ms, { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  function updateConfig(){
+    return (window.EN10_CONFIG && window.EN10_CONFIG.update) || {};
+  }
+  function githubProxy(){
+    var c = updateConfig();
+    return c.githubProxy || 'https://gh-proxy.com/';
+  }
+  function accelerate(url){
+    if(!url) return '';
+    var p = githubProxy();
+    if(url.indexOf(p) === 0) return url;
+    if(/^https?:\/\/github\.com\//i.test(url)
+       || /^https?:\/\/raw\.githubusercontent\.com\//i.test(url)
+       || /^https?:\/\/api\.github\.com\//i.test(url)) return p + url;
+    return url;
+  }
+  function detectPlatform(){
+    var ua = navigator.userAgent || '';
+    if(/Android/i.test(ua)) return 'android';
+    if(/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+    if(/Macintosh|Mac OS X/i.test(ua)) return 'macos';
+    if(/Windows/i.test(ua)) return 'windows';
+    return 'web';
+  }
+  function normalizeRelease(data){
+    if(!data) return null;
+    var C = window.EN10_CONFIG || {};
+    var tag = data.tag_name || data.latest_version || data.version || data.name || '';
+    var version = String(tag).replace(/^v/i, '').trim();
+    if(!version) return null;
+    var assets = [];
+    if(data.assets && data.assets.length){
+      for(var i = 0; i < data.assets.length; i++){
+        var a = data.assets[i] || {};
+        var name = a.name || a.Name || '';
+        var url = a.browser_download_url || a.downloadUrl || a.DownloadUrl || '';
+        if(name) assets.push({ name: name, browser_download_url: accelerate(url), size: a.size || a.Size || 0 });
+      }
+    }
+    var page = data.html_url || data.htmlUrl || data.releases_page || data.release_url || '';
+    if(!page) page = 'https://github.com/' + (C.repo || '') + '/releases';
+    return {
+      tag_name: data.tag_name || ('v' + version),
+      version: version,
+      body: data.body || data.notes || '',
+      published_at: data.published_at || data.date || '',
+      html_url: accelerate(page),
+      assets: assets
+    };
+  }
+  function queryPlatform(){
+    var C = window.EN10_CONFIG || {};
+    var cfg = updateConfig();
+    var server = cfg.server || (C.platform && C.platform.base ? C.platform.base + '/api/v4/client-update' : '');
+    if(!server) return Promise.reject(new Error('未配置更新服务器'));
+    return postJSON(server, {
+      platform: detectPlatform(),
+      currentVersion: C.version || '',
+      product: cfg.product || 'parker'
+    }, 9000).then(function(data){
+      if(!data || data.ok === false) throw new Error((data && data.error) || '平台更新查询失败');
+      return normalizeRelease(data);
+    });
+  }
+  function queryGitHub(){
     var C = window.EN10_CONFIG || {};
     if(!C.repo) return Promise.reject(new Error('未配置仓库'));
-    return getJSON('https://api.github.com/repos/' + C.repo + '/releases/latest', 7000)
-      .catch(function(){
-        /* 接口被限流 / 被墙时，退回到仓库里的 version.json（存在才会成功） */
-        return getJSON('https://raw.githubusercontent.com/' + C.repo + '/main/version.json', 6000);
+    return getJSON(accelerate('https://api.github.com/repos/' + C.repo + '/releases/latest'), 8000)
+      .then(function(data){ return normalizeRelease(data); });
+  }
+  function queryRaw(){
+    var C = window.EN10_CONFIG || {};
+    if(!C.repo) return Promise.reject(new Error('未配置仓库'));
+    return getJSON(accelerate('https://raw.githubusercontent.com/' + C.repo + '/main/version.json'), 7000)
+      .then(function(data){
+        var version = String((data && data.version) || '').replace(/^v/i, '').trim();
+        if(!version) return null;
+        return normalizeRelease({
+          tag_name: 'v' + version,
+          body: (data && data.notes) || '',
+          published_at: (data && data.date) || '',
+          html_url: 'https://github.com/' + C.repo + '/releases'
+        });
       });
+  }
+  function query(){
+    var tasks = [
+      queryPlatform().catch(function(){ return null; }),
+      queryGitHub().catch(function(){ return null; }),
+      queryRaw().catch(function(){ return null; })
+    ];
+    return Promise.all(tasks).then(function(list){
+      var best = null;
+      for(var i = 0; i < list.length; i++){
+        if(list[i] && list[i].version && (!best || cmp(list[i].version, best.version) > 0)) best = list[i];
+      }
+      if(!best) throw new Error('没有可用的更新源');
+      return best;
+    });
   }
 
   function parseNotes(body){

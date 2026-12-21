@@ -12,9 +12,16 @@ window.EN10_CONFIG = {
   slogan: '让板书成为画面里唯一的主角',
   /* 关于页按钮 */
   website: 'https://parkerstudioxkissice.app.workbuddy.host/?sharecode=UZYO5WR4L6',
-  github: 'https://github.com/ParkerStudio/ParkerEasiNote10',
+  github: 'https://github.com/liuyuchen012/ParkerEasiNote',
   /* 启动时静默检查更新的仓库（owner/repo）；查询失败或没有新版本都不会打扰用户 */
-  repo: 'ParkerStudio/ParkerEasiNote10',
+  repo: 'liuyuchen012/ParkerEasiNote',
+  /* 更新来源：生产 AgoraIn 更新接口优先，GitHub Releases 作为备用；
+     GitHub 的 API / raw / Release 页面统一走公开加速地址。 */
+  update: {
+    server: 'https://agorain.615mc.cn/api/v4/client-update',
+    product: 'parker',
+    githubProxy: 'https://gh-proxy.com/'
+  },
   /* 交流群 */
   qq: '1129349388',
 
